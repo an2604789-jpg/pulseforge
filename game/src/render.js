@@ -3,6 +3,44 @@ import { W, H, ENEMIES, PICKUPS, COLORS, WAVE_HUES, ARENA, ARENA_B } from './con
 import { G, rand, clamp, comboMultiplier } from './state.js';
 import { drawHUD, drawTitle, drawGameOver } from './hud.js';
 
+const glowCache = new Map();
+function getGlow(color) {
+  if (glowCache.has(color)) return glowCache.get(color);
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.35, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  glowCache.set(color, c);
+  return c;
+}
+
+export function drawGlow(x, y, r, color, alpha = 0.3) {
+  const d = Math.min(160, r * 2);
+  G.ctx.save();
+  G.ctx.globalAlpha = alpha;
+  G.ctx.globalCompositeOperation = 'lighter';
+  G.ctx.drawImage(getGlow(color), x - d / 2, y - d / 2, d, d);
+  G.ctx.restore();
+}
+
+export function drawCornerBrackets() {
+  G.ctx.strokeStyle = 'rgba(255,157,77,0.8)';
+  G.ctx.lineWidth = 3;
+  const corners = G.state === 'title'
+    ? [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]
+    : [[ARENA.x + 2, ARENA.y + 2, 1, 1], [ARENA.x + ARENA.w - 2, ARENA.y + 2, -1, 1], [ARENA.x + 2, ARENA_B - 2, 1, -1], [ARENA.x + ARENA.w - 2, ARENA_B - 2, -1, -1]];
+  for (const [cx, cy, sx, sy] of corners) {
+    G.ctx.beginPath();
+    G.ctx.moveTo(cx + sx * 26, cy); G.ctx.lineTo(cx, cy); G.ctx.lineTo(cx, cy + sy * 26);
+    G.ctx.stroke();
+  }
+}
+
 export function drawBackground(t) {
   const hue = WAVE_HUES[(Math.max(1, G.wave) - 1) % WAVE_HUES.length];
   const g = G.ctx.createRadialGradient(W / 2, H * 0.42, 60, W / 2, H * 0.42, 620);
@@ -97,17 +135,7 @@ export function drawBackground(t) {
     G.ctx.strokeRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
   }
 
-  // Forge-orange corner brackets frame the arena.
-  G.ctx.strokeStyle = 'rgba(255,157,77,0.55)';
-  G.ctx.lineWidth = 3;
-  const corners = G.state === 'title'
-    ? [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]
-    : [[ARENA.x + 2, ARENA.y + 2, 1, 1], [ARENA.x + ARENA.w - 2, ARENA.y + 2, -1, 1], [ARENA.x + 2, ARENA_B - 2, 1, -1], [ARENA.x + ARENA.w - 2, ARENA_B - 2, -1, -1]];
-  for (const [cx, cy, sx, sy] of corners) {
-    G.ctx.beginPath();
-    G.ctx.moveTo(cx + sx * 26, cy); G.ctx.lineTo(cx, cy); G.ctx.lineTo(cx, cy + sy * 26);
-    G.ctx.stroke();
-  }
+  drawCornerBrackets();
 }
 
 // Shared anvil silhouette (arena engraving and game-over mark).
@@ -118,6 +146,44 @@ export function anvilPath() {
   G.ctx.lineTo(-82, 54); G.ctx.lineTo(-82, 34); G.ctx.lineTo(-46, 34); G.ctx.lineTo(-46, 8);
   G.ctx.lineTo(-96, 2);
   G.ctx.closePath();
+}
+
+export function drawTitleAnvil(t) {
+  G.ctx.save();
+  G.ctx.translate(W / 2, 322);
+  G.ctx.scale(1.12, 1.12);
+  drawGlow(0, 22, 150, '#ff9d4d', 0.24 + 0.04 * Math.sin(t * 1.6));
+  const g = G.ctx.createLinearGradient(0, -30, 0, 56);
+  g.addColorStop(0, '#35508f');
+  g.addColorStop(0.55, '#1b2547');
+  g.addColorStop(1, '#0d1226');
+  G.ctx.fillStyle = g;
+  anvilPath();
+  G.ctx.fill();
+  G.ctx.strokeStyle = 'rgba(255,179,92,0.85)';
+  G.ctx.lineWidth = 2;
+  anvilPath();
+  G.ctx.stroke();
+  G.ctx.strokeStyle = '#ffb35c';
+  G.ctx.lineWidth = 2.5;
+  G.ctx.beginPath();
+  G.ctx.moveTo(-132, -8); G.ctx.lineTo(-72, -28); G.ctx.lineTo(112, -28);
+  G.ctx.stroke();
+  G.ctx.strokeStyle = 'rgba(255,217,77,0.75)';
+  G.ctx.lineWidth = 1.6;
+  for (const y of [10, 24, 40]) {
+    G.ctx.beginPath();
+    G.ctx.moveTo(-58, y); G.ctx.lineTo(58, y - 4);
+    G.ctx.stroke();
+  }
+  G.ctx.fillStyle = 'rgba(255,157,77,0.75)';
+  for (let i = 0; i < 22; i++) {
+    const sx = -150 + (i * 37) % 300;
+    const sy = 48 - ((i * 29 + t * (18 + (i % 5) * 4)) % 92);
+    G.ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t * 2 + i);
+    G.ctx.fillRect(sx, sy, 2, 5);
+  }
+  G.ctx.restore();
 }
 
 export function poly(x, y, r, sides, angle) {
@@ -138,22 +204,24 @@ export function drawPlayer(t) {
   }
   // Dash afterimages trail behind the ship.
   for (const tp of G.player.trail) {
+    if (G.runStats.trailBlaze) drawGlow(tp.x, tp.y, 26, '#ff9d4d', clamp(tp.life / 0.45, 0, 1) * 0.35);
     G.ctx.save();
     G.ctx.translate(tp.x, tp.y);
     G.ctx.rotate(tp.angle);
+    G.ctx.scale(1.18, 1.18);
     G.ctx.globalAlpha = clamp(tp.life / 0.45, 0, 1) * 0.4;
-    G.ctx.fillStyle = G.runStats.trailBlaze ? '#ff9d4d' : COLORS.player;
+    G.ctx.fillStyle = G.runStats.trailBlaze ? '#ffd24d' : COLORS.player;
     G.ctx.beginPath();
     G.ctx.moveTo(20, 0); G.ctx.lineTo(-11, 11); G.ctx.lineTo(-6, 0); G.ctx.lineTo(-11, -11);
     G.ctx.closePath(); G.ctx.fill();
     G.ctx.restore();
   }
   G.ctx.globalAlpha = 1;
+  drawGlow(G.player.x, G.player.y, 42, COLORS.player, 0.26);
   G.ctx.save();
   G.ctx.translate(G.player.x, G.player.y);
   G.ctx.rotate(G.player.angle);
-  G.ctx.shadowColor = COLORS.player;
-  G.ctx.shadowBlur = 16;
+  G.ctx.scale(1.18, 1.18);
   // Flame
   const flame = 8 + G.player.thrust * 14 + Math.sin(t * 34) * 2.5;
   G.ctx.fillStyle = '#ff9d4d';
@@ -174,12 +242,20 @@ export function drawPlayer(t) {
   // Molten forge core: heats from cyan to white-hot as the combo climbs.
   const heat = comboMultiplier();
   G.ctx.fillStyle = heat >= 7 ? '#ffffff' : heat >= 4 ? '#ffd24d' : heat >= 2 ? '#ff9d4d' : '#dffcff';
-  G.ctx.shadowColor = '#ff9d4d';
-  G.ctx.shadowBlur = 6 + heat * 1.6;
   G.ctx.beginPath();
   G.ctx.arc(1, 0, 4.2 + heat * 0.18, 0, Math.PI * 2);
   G.ctx.fill();
-  G.ctx.shadowBlur = 0;
+  if (G.player.fireCd > 0.025) { // muzzle star while the cannons cycle
+    G.ctx.fillStyle = '#ffffff';
+    G.ctx.beginPath();
+    G.ctx.moveTo(28, 0); G.ctx.lineTo(21, 2.4); G.ctx.lineTo(22.5, 0); G.ctx.lineTo(21, -2.4);
+    G.ctx.closePath(); G.ctx.fill();
+    G.ctx.strokeStyle = 'rgba(93,242,255,0.8)';
+    G.ctx.lineWidth = 1.4;
+    G.ctx.beginPath();
+    G.ctx.moveTo(20, -5); G.ctx.lineTo(20, 5); G.ctx.moveTo(16, 0); G.ctx.lineTo(25, 0);
+    G.ctx.stroke();
+  }
   G.ctx.strokeStyle = 'rgba(255,157,77,0.85)';
   G.ctx.lineWidth = 2.2;
   G.ctx.beginPath();
@@ -220,23 +296,24 @@ export function drawEnemy(e, t) {
     G.ctx.restore();
     return;
   }
-  if (e.type === 'lancer' && e.mode === 'windup') { // locked dash line
+  if (e.type === 'lancer' && e.mode === 'windup') { // locked dash rail
+    const ex = e.x + Math.cos(e.dashA) * 300, ey = e.y + Math.sin(e.dashA) * 300;
     G.ctx.save();
-    G.ctx.strokeStyle = 'rgba(255,225,77,0.65)';
-    G.ctx.lineWidth = 2;
+    G.ctx.strokeStyle = 'rgba(255,225,77,0.18)';
+    G.ctx.lineWidth = 7;
+    G.ctx.beginPath(); G.ctx.moveTo(e.x, e.y); G.ctx.lineTo(ex, ey); G.ctx.stroke();
+    G.ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    G.ctx.lineWidth = 1.8;
     G.ctx.setLineDash([8, 7]);
-    G.ctx.beginPath();
-    G.ctx.moveTo(e.x, e.y);
-    G.ctx.lineTo(e.x + Math.cos(e.dashA) * 300, e.y + Math.sin(e.dashA) * 300);
-    G.ctx.stroke();
+    G.ctx.beginPath(); G.ctx.moveTo(e.x, e.y); G.ctx.lineTo(ex, ey); G.ctx.stroke();
+    G.ctx.setLineDash([]);
+    drawGlow(e.x + Math.cos(e.dashA) * e.radius, e.y + Math.sin(e.dashA) * e.radius, 18, '#ffe14d', 0.45);
     G.ctx.restore();
   }
+  if (e.type === 'boss') drawGlow(e.x, e.y, 78, def.color, 0.34);
+  else if (e.elite) drawGlow(e.x, e.y, 34, COLORS.gold, 0.22);
   G.ctx.save();
   G.ctx.translate(e.x, e.y);
-  // Cheap glow: translucent under-shape instead of per-enemy shadowBlur
-  // (shadowBlur on dozens of entities collapses the frame rate).
-  G.ctx.shadowColor = def.color;
-  G.ctx.shadowBlur = e.type === 'boss' ? 26 : e.elite ? 10 : 0;
   if (e.type !== 'boss') {
     G.ctx.globalAlpha = 0.16;
     G.ctx.fillStyle = def.color;
@@ -244,34 +321,108 @@ export function drawEnemy(e, t) {
     G.ctx.fill();
     G.ctx.globalAlpha = 1;
   }
-  // Hit flash whitens small enemies; the boss keeps its armor and only
-  // gains a bright outline so its structure never washes out.
-  G.ctx.fillStyle = e.flash > 0 && e.type !== 'boss' ? '#ffffff' : def.color;
-  poly(0, 0, e.radius, def.sides, e.angle);
-  G.ctx.fill();
-  if (e.type === 'boss' && e.flash > 0) {
+  // Functional silhouettes: each enemy type reads by shape, not just color.
+  // Hit flash keeps the body color and adds a white outline, never a washout.
+  const facing = Math.hypot(e.vx, e.vy) > 4 ? Math.atan2(e.vy, e.vx) : e.angle;
+  G.ctx.fillStyle = def.color;
+  if (e.type === 'boss') {
+    poly(0, 0, e.radius, def.sides, e.angle);
+    G.ctx.fill();
+  } else if (e.type === 'chaser') {
+    G.ctx.save(); G.ctx.rotate(facing);
+    G.ctx.beginPath();
+    G.ctx.moveTo(e.radius * 1.05, 0); G.ctx.lineTo(-e.radius * 0.55, e.radius * 0.85); G.ctx.lineTo(-e.radius * 0.2, 0); G.ctx.lineTo(-e.radius * 0.55, -e.radius * 0.85);
+    G.ctx.closePath(); G.ctx.fill();
+    G.ctx.strokeStyle = '#ffffff'; G.ctx.lineWidth = 1.6;
+    G.ctx.beginPath(); G.ctx.moveTo(e.radius * 0.55, e.radius * 0.42); G.ctx.lineTo(-e.radius * 0.45, e.radius * 0.72); G.ctx.moveTo(e.radius * 0.55, -e.radius * 0.42); G.ctx.lineTo(-e.radius * 0.45, -e.radius * 0.72); G.ctx.stroke();
+    G.ctx.restore();
+  } else if (e.type === 'dart') {
+    G.ctx.save(); G.ctx.rotate(facing);
+    G.ctx.beginPath();
+    G.ctx.moveTo(e.radius * 1.55, 0); G.ctx.lineTo(-e.radius * 0.55, e.radius * 0.65); G.ctx.lineTo(-e.radius * 0.25, 0); G.ctx.lineTo(-e.radius * 0.55, -e.radius * 0.65);
+    G.ctx.closePath(); G.ctx.fill();
+    G.ctx.restore();
+  } else if (e.type === 'weaver') {
+    poly(0, 0, e.radius * 0.72, 4, e.angle);
+    G.ctx.fillStyle = '#2a0a3d'; G.ctx.fill();
+    G.ctx.strokeStyle = def.color; G.ctx.lineWidth = 2.6;
+    for (const s of [-1, 1]) {
+      G.ctx.beginPath();
+      G.ctx.arc(s * e.radius * 0.55, 0, e.radius * 0.72, s > 0 ? -1.1 + Math.sin(t * 4) * 0.25 : Math.PI - 1.1 + Math.sin(t * 4) * 0.25, s > 0 ? 1.1 + Math.sin(t * 4) * 0.25 : Math.PI + 1.1 + Math.sin(t * 4) * 0.25);
+      G.ctx.stroke();
+    }
+    G.ctx.fillStyle = def.color;
+  } else if (e.type === 'shooter') {
+    poly(0, 0, e.radius, 6, e.angle);
+    G.ctx.fillStyle = '#241226'; G.ctx.fill();
+    G.ctx.strokeStyle = def.color; G.ctx.lineWidth = 2; G.ctx.stroke();
+    const aim = Math.atan2(G.player.y - e.y, G.player.x - e.x);
+    G.ctx.save(); G.ctx.rotate(aim);
+    G.ctx.fillStyle = '#ffd7e6';
+    G.ctx.fillRect(e.radius * 0.35, -4.5, e.radius * 0.75, 3);
+    G.ctx.fillRect(e.radius * 0.35, 1.5, e.radius * 0.75, 3);
+    G.ctx.restore();
+    G.ctx.fillStyle = def.color;
+  } else if (e.type === 'splitter') {
+    for (let i = 0; i < 3; i++) {
+      const a0 = e.angle + (i / 3) * Math.PI * 2;
+      G.ctx.beginPath();
+      G.ctx.moveTo(0, 0);
+      G.ctx.arc(0, 0, e.radius, a0 + 0.12, a0 + Math.PI * 2 / 3 - 0.12);
+      G.ctx.closePath(); G.ctx.fill();
+    }
+  } else if (e.type === 'lancer') {
+    const aim = e.mode === 'windup' ? e.dashA : facing;
+    G.ctx.save(); G.ctx.rotate(aim);
+    G.ctx.beginPath();
+    G.ctx.moveTo(e.radius * 1.65, 0); G.ctx.lineTo(-e.radius * 0.45, e.radius * 0.5); G.ctx.lineTo(-e.radius * 0.15, 0); G.ctx.lineTo(-e.radius * 0.45, -e.radius * 0.5);
+    G.ctx.closePath(); G.ctx.fill();
+    G.ctx.strokeStyle = '#ffffff'; G.ctx.lineWidth = 1.5;
+    G.ctx.beginPath(); G.ctx.moveTo(e.radius * 0.35, e.radius * 0.34); G.ctx.lineTo(-e.radius * 0.55, e.radius * 0.34); G.ctx.moveTo(e.radius * 0.35, -e.radius * 0.34); G.ctx.lineTo(-e.radius * 0.55, -e.radius * 0.34); G.ctx.stroke();
+    G.ctx.restore();
+  } else if (e.type === 'tank') {
+    poly(0, 0, e.radius, def.sides, e.angle);
+    G.ctx.fillStyle = '#1d1522'; G.ctx.fill();
+    G.ctx.strokeStyle = def.color; G.ctx.lineWidth = 3; G.ctx.stroke();
+    G.ctx.strokeStyle = '#ff9d4d'; G.ctx.lineWidth = 2;
+    G.ctx.beginPath();
+    G.ctx.moveTo(-e.radius * 0.45, 0); G.ctx.lineTo(e.radius * 0.45, 0); G.ctx.moveTo(0, -e.radius * 0.45); G.ctx.lineTo(0, e.radius * 0.45);
+    G.ctx.stroke();
+    G.ctx.fillStyle = def.color;
+  } else { // mini and fallback
+    poly(0, 0, e.radius, def.sides, e.angle);
+    G.ctx.fill();
+  }
+  if (e.flash > 0) {
     G.ctx.strokeStyle = '#ffffff';
     G.ctx.lineWidth = 2.5;
     poly(0, 0, e.radius, def.sides, e.angle);
     G.ctx.stroke();
   }
-  G.ctx.fillStyle = 'rgba(5,6,20,0.55)';
-  poly(0, 0, e.radius * 0.58, def.sides, -e.angle * 0.7);
+  G.ctx.fillStyle = 'rgba(5,6,20,0.45)';
+  poly(0, 0, e.radius * 0.5, def.sides, -e.angle * 0.7);
   G.ctx.fill();
-  G.ctx.fillStyle = e.flash > 0 && e.type !== 'boss' ? def.color : '#ffffff';
+  G.ctx.fillStyle = '#ffffff';
   G.ctx.beginPath();
-  G.ctx.arc(0, 0, Math.max(2.4, e.radius * 0.2), 0, Math.PI * 2);
+  G.ctx.arc(0, 0, Math.max(2.8, e.radius * 0.24), 0, Math.PI * 2);
   G.ctx.fill();
   if (e.type === 'boss') {
     // Layered armor: counter-rotating arc segments and turret nodes,
     // with a core that heats up as phases advance.
     G.ctx.strokeStyle = def.color;
-    G.ctx.lineWidth = 5;
+    G.ctx.lineWidth = 6;
     for (let i = 0; i < 3; i++) {
       const a0 = t * 0.9 + (i / 3) * Math.PI * 2;
       G.ctx.beginPath();
       G.ctx.arc(0, 0, e.radius + 9, a0, a0 + 1.5);
       G.ctx.stroke();
+      G.ctx.strokeStyle = 'rgba(255,215,230,0.75)';
+      G.ctx.lineWidth = 1.5;
+      G.ctx.beginPath();
+      G.ctx.arc(0, 0, e.radius + 5, a0, a0 + 1.5);
+      G.ctx.stroke();
+      G.ctx.strokeStyle = def.color;
+      G.ctx.lineWidth = 6;
     }
     G.ctx.fillStyle = '#ffd7e6';
     for (let i = 0; i < 4; i++) {
@@ -280,21 +431,39 @@ export function drawEnemy(e, t) {
       G.ctx.arc(Math.cos(a) * (e.radius + 2), Math.sin(a) * (e.radius + 2), 4.5, 0, Math.PI * 2);
       G.ctx.fill();
     }
-    // Forged wing petals and short cannon barrels break the polygon read.
-    G.ctx.fillStyle = 'rgba(90,10,40,0.9)';
+    // Obsidian wing armor with rose-gold edges and molten conduits.
     for (const s of [-1, 1]) {
+      G.ctx.fillStyle = '#281430';
       G.ctx.beginPath();
-      G.ctx.moveTo(s * (e.radius + 6), -6);
-      G.ctx.lineTo(s * (e.radius + 26), -18);
-      G.ctx.lineTo(s * (e.radius + 30), 2);
-      G.ctx.lineTo(s * (e.radius + 10), 12);
+      G.ctx.moveTo(s * (e.radius + 4), -8);
+      G.ctx.lineTo(s * (e.radius + 38), -22);
+      G.ctx.lineTo(s * (e.radius + 42), 4);
+      G.ctx.lineTo(s * (e.radius + 12), 16);
       G.ctx.closePath(); G.ctx.fill();
+      G.ctx.strokeStyle = '#ff4d94';
+      G.ctx.lineWidth = 2.2;
+      G.ctx.stroke();
+      G.ctx.strokeStyle = '#ff9d4d';
+      G.ctx.lineWidth = 2;
+      G.ctx.beginPath();
+      G.ctx.moveTo(s * (e.radius + 10), 0);
+      G.ctx.lineTo(s * (e.radius + 34), -8);
+      G.ctx.stroke();
     }
-    G.ctx.fillStyle = '#ffd7e6';
-    for (const a of [0.5, 2.6, 3.6, 5.8]) {
+    for (const a of [0.61, 2.53, 3.75, 5.67]) {
       G.ctx.save();
       G.ctx.rotate(a);
-      G.ctx.fillRect(e.radius + 4, -2.5, 14, 5);
+      G.ctx.fillStyle = '#1d1522';
+      G.ctx.fillRect(e.radius + 1, -5, 10, 10);
+      G.ctx.fillStyle = '#ffd7e6';
+      G.ctx.fillRect(e.radius + 8, -3.5, 18, 3);
+      G.ctx.fillRect(e.radius + 8, 0.5, 18, 3);
+      if (e.fireCd < 0.35) {
+        G.ctx.fillStyle = '#ffffff';
+        G.ctx.beginPath();
+        G.ctx.arc(e.radius + 28, 0, 3.4, 0, Math.PI * 2);
+        G.ctx.fill();
+      }
       G.ctx.restore();
     }
     G.ctx.fillStyle = e.phase === 2 ? '#ffffff' : e.phase === 1 ? '#ffd24d' : '#ffd7e6';
@@ -336,13 +505,21 @@ export function drawEnemy(e, t) {
     G.ctx.arc(0, 0, 3 + (0.3 - e.fireCd) * 10, 0, Math.PI * 2);
     G.ctx.fill();
   }
-  if (e.elite) { // gold crown marks elite variants
+  if (e.elite) { // gold crown and slow energy ring mark elite variants
+    G.ctx.strokeStyle = 'rgba(255,217,77,0.75)';
+    G.ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      const a0 = t * 0.8 + (i / 4) * Math.PI * 2;
+      G.ctx.beginPath();
+      G.ctx.arc(0, 0, e.radius + 6, a0, a0 + 0.9);
+      G.ctx.stroke();
+    }
     G.ctx.fillStyle = COLORS.gold;
     for (let i = -1; i <= 1; i++) {
       G.ctx.beginPath();
-      G.ctx.moveTo(i * 7 - 3, -e.radius - 4);
-      G.ctx.lineTo(i * 7, -e.radius - 11);
-      G.ctx.lineTo(i * 7 + 3, -e.radius - 4);
+      G.ctx.moveTo(i * 8.4 - 3.6, -e.radius - 4);
+      G.ctx.lineTo(i * 8.4, -e.radius - 12);
+      G.ctx.lineTo(i * 8.4 + 3.6, -e.radius - 4);
       G.ctx.closePath(); G.ctx.fill();
     }
   }
@@ -366,10 +543,9 @@ export function drawPickup(p, t) {
   const bob = Math.sin(p.t * 4) * 2.5;
   const blink = p.life < 2.5 && Math.floor(t * 8) % 2 === 0;
   if (blink) return;
+  drawGlow(p.x, p.y + bob, 24, color, 0.32);
   G.ctx.save();
   G.ctx.translate(p.x, p.y + bob);
-  G.ctx.shadowColor = color;
-  G.ctx.shadowBlur = 12;
   G.ctx.strokeStyle = color;
   G.ctx.lineWidth = 2;
   poly(0, 0, PICKUPS.radius, 4, Math.PI / 4 + Math.sin(p.t * 2) * 0.15);
@@ -396,16 +572,22 @@ export function drawWorld(t) {
   // No shadowBlur in entity loops: glow comes from translucent under-draws.
   G.ctx.shadowBlur = 0;
   for (const b of G.bullets) {
-    G.ctx.strokeStyle = 'rgba(93,242,255,0.25)';
-    G.ctx.lineWidth = 7;
+    G.ctx.strokeStyle = 'rgba(93,242,255,0.22)';
+    G.ctx.lineWidth = 6;
     G.ctx.beginPath();
-    G.ctx.moveTo(b.x - b.vx * 0.016, b.y - b.vy * 0.016);
+    G.ctx.moveTo(b.x - b.vx * 0.034, b.y - b.vy * 0.034);
     G.ctx.lineTo(b.x, b.y);
     G.ctx.stroke();
     G.ctx.strokeStyle = COLORS.bullet;
-    G.ctx.lineWidth = 3;
+    G.ctx.lineWidth = 2.8;
     G.ctx.beginPath();
-    G.ctx.moveTo(b.x - b.vx * 0.016, b.y - b.vy * 0.016);
+    G.ctx.moveTo(b.x - b.vx * 0.034, b.y - b.vy * 0.034);
+    G.ctx.lineTo(b.x, b.y);
+    G.ctx.stroke();
+    G.ctx.strokeStyle = '#ffffff';
+    G.ctx.lineWidth = 1.2;
+    G.ctx.beginPath();
+    G.ctx.moveTo(b.x - b.vx * 0.02, b.y - b.vy * 0.02);
     G.ctx.lineTo(b.x, b.y);
     G.ctx.stroke();
   }
@@ -416,13 +598,13 @@ export function drawWorld(t) {
       G.ctx.translate(b.x, b.y);
       G.ctx.rotate(a);
       G.ctx.fillStyle = 'rgba(255,51,85,0.3)';
-      G.ctx.fillRect(-13, -3.4, 26, 6.8);
+      G.ctx.fillRect(-20, -3.4, 32, 6.8);
       G.ctx.fillStyle = '#ff3355';
       G.ctx.beginPath();
-      G.ctx.moveTo(12, 0); G.ctx.lineTo(-9, 3); G.ctx.lineTo(-9, -3);
+      G.ctx.moveTo(12, 0); G.ctx.lineTo(-10, 3); G.ctx.lineTo(-10, -3);
       G.ctx.closePath(); G.ctx.fill();
       G.ctx.fillStyle = '#ffffff';
-      G.ctx.fillRect(-6, -1, 12, 2);
+      G.ctx.fillRect(-8, -1, 16, 2);
       G.ctx.restore();
     } else if (b.kind === 'heavy') { // slow phase-3 ring: big violet orb
       G.ctx.fillStyle = 'rgba(196,77,255,0.25)';
@@ -452,13 +634,31 @@ export function drawWorld(t) {
       G.ctx.fill();
     }
   }
+  for (const w of G.warps) drawGlow(w.x, w.y, 130, '#ff9d4d', Math.max(0, 0.16 * (1 - w.t / 0.9)));
   for (const p of G.particles) {
     const a = clamp(p.life / p.max, 0, 1);
     G.ctx.globalAlpha = a;
-    G.ctx.fillStyle = p.color;
-    G.ctx.beginPath();
-    G.ctx.arc(p.x, p.y, p.size * (0.5 + a * 0.5), 0, Math.PI * 2);
-    G.ctx.fill();
+    if (p.kind === 'flash') {
+      drawGlow(p.x, p.y, p.size * 3, p.color, a * 0.8);
+    } else if (p.kind === 'spark') {
+      const len = clamp(Math.hypot(p.vx, p.vy) * 0.035, 5, 18);
+      const ang = Math.atan2(p.vy, p.vx);
+      G.ctx.strokeStyle = p.color;
+      G.ctx.lineWidth = Math.max(1, p.size * 0.55);
+      G.ctx.beginPath();
+      G.ctx.moveTo(p.x - Math.cos(ang) * len, p.y - Math.sin(ang) * len);
+      G.ctx.lineTo(p.x, p.y);
+      G.ctx.stroke();
+      G.ctx.fillStyle = '#ffffff';
+      G.ctx.beginPath();
+      G.ctx.arc(p.x, p.y, Math.max(0.8, p.size * 0.35), 0, Math.PI * 2);
+      G.ctx.fill();
+    } else {
+      G.ctx.fillStyle = p.color;
+      G.ctx.beginPath();
+      G.ctx.arc(p.x, p.y, p.size * (0.5 + a * 0.5), 0, Math.PI * 2);
+      G.ctx.fill();
+    }
   }
   G.ctx.globalAlpha = 1;
   for (const r of G.rings) {
@@ -477,14 +677,24 @@ export function drawWorld(t) {
   drawPlayer(t);
   // Graze arcs: a short electric snap from ship to the bullet it shaved.
   for (const a of G.arcs) {
-    G.ctx.globalAlpha = clamp(a.life / 0.32, 0, 1);
-    G.ctx.strokeStyle = '#9ff8ff';
-    G.ctx.lineWidth = 2.6;
-    const mx = (a.x1 + a.x2) / 2 + (Math.random() - 0.5) * 10;
-    const my = (a.y1 + a.y2) / 2 + (Math.random() - 0.5) * 10;
-    G.ctx.beginPath();
-    G.ctx.moveTo(a.x1, a.y1); G.ctx.lineTo(mx, my); G.ctx.lineTo(a.x2, a.y2);
-    G.ctx.stroke();
+    const alpha = clamp(a.life / 0.32, 0, 1);
+    const seed = Math.floor(a.x1 + a.y1 + t * 24);
+    const pts = [[a.x1, a.y1]];
+    for (let i = 1; i <= 3; i++) {
+      const k = i / 4;
+      const jitter = ((seed * (i + 3)) % 13) - 6;
+      pts.push([a.x1 + (a.x2 - a.x1) * k + jitter, a.y1 + (a.y2 - a.y1) * k - jitter]);
+    }
+    pts.push([a.x2, a.y2]);
+    for (const [width, style] of [[5.5, 'rgba(93,242,255,0.45)'], [1.8, '#ffffff']]) {
+      G.ctx.globalAlpha = alpha;
+      G.ctx.strokeStyle = style;
+      G.ctx.lineWidth = width;
+      G.ctx.beginPath();
+      pts.forEach(([x, y], i) => i === 0 ? G.ctx.moveTo(x, y) : G.ctx.lineTo(x, y));
+      G.ctx.stroke();
+    }
+    drawGlow(a.x2, a.y2, 12, '#9ff8ff', alpha * 0.5);
   }
   G.ctx.globalAlpha = 1;
   G.ctx.restore();

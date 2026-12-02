@@ -18,6 +18,18 @@ export function stageShot(kind) {
       e.x = x; e.y = y; e.spawnT = 0; e.fireCd = 0;
     }
     for (let i = 0; i < 24; i++) update(1 / 60);
+    G.player.x = 175; G.player.y = 370; G.player.angle = -0.5; G.player.dead = false;
+    G.enemies.forEach((e, i) => {
+      if (e.x > 260 && e.x < 700 && e.y < 540) { e.x = i % 2 === 0 ? 150 + (i * 23) % 80 : 730 + (i * 29) % 80; e.y = 180 + (i * 53) % 300; }
+    });
+    G.ebullets = G.ebullets.filter((b) => !(b.x > 260 && b.x < 700 && b.y > 140 && b.y < 560));
+    burst(150, 250, COLORS.gold, 16, 220, 0.6, 2.4);
+    burst(810, 330, '#ff5d8f', 16, 220, 0.6, 2.4);
+    ring(150, 250, COLORS.gold, 54, 0.5);
+    ring(810, 330, '#ff5d8f', 54, 0.5);
+    for (const e of G.enemies) if (e.type === 'lancer') { e.mode = 'chase'; e.modeT = 0; }
+    G.autopilot = false;
+    G.player.invuln = 2.2;
     G.texts = []; G.score = 0; G.combo = 0; G.comboTimer = 0; G.state = 'title';
     G.hiScore = 68930;
     return;
@@ -82,9 +94,10 @@ export function stageShot(kind) {
   for (let i = 0; i < preRoll; i++) update(1 / 60);
   if (kind === 'play') {
     G.combo = 54; G.comboTimer = 2.6;
-    G.player.x = W / 2; G.player.y = H * 0.58;
+    G.player.x = 390; G.player.y = 405; G.player.angle = -0.65;
     G.player.vx = 300; G.player.vy = -180;
     G.player.dashT = 0.14;
+    G.player.fireCd = 0.06;
     // One lancer caught mid-windup, aimed at the ship's final position.
     const lancer = G.enemies.find((e) => e.type === 'lancer' && !e.dead);
     if (lancer) {
@@ -112,6 +125,15 @@ export function stageShot(kind) {
       keptTexts.push(tx);
     }
     G.texts = keptTexts;
+    G.flashTimer = 0;
+    G.pickups = G.pickups.filter((p) => dist2(p.x, p.y, G.player.x, G.player.y) > 64 * 64);
+    G.rings = G.rings.filter((r) => dist2(r.x, r.y, G.player.x, G.player.y) > 70 * 70);
+    G.arcs.forEach((a) => { a.life = 0.32; });
+    burst(760, 170, COLORS.gold, 22, 280, 0.7, 2.8);
+    burst(720, 470, '#ff5d8f', 20, 260, 0.7, 2.6);
+    ring(760, 170, COLORS.gold, 64, 0.5);
+    ring(720, 470, '#ff5d8f', 58, 0.5);
+    G.warps.push({ x: 760, y: 170, t: 0.08, amp: 18 }, { x: 720, y: 470, t: 0.08, amp: 16 });
     for (const e of G.enemies) {
       if (dist2(e.x, e.y, G.player.x, G.player.y - 44) < 82 * 82) e.x += e.x < G.player.x ? -96 : 96;
     }
@@ -121,7 +143,7 @@ export function stageShot(kind) {
     // Two more real volleys so the barrage reads at full density.
     if (G.bossRef) { G.bossRef.x = W / 2; G.bossRef.y = 195; G.bossRef.fireCd = 0; for (let i = 0; i < 36; i++) update(1 / 60); G.bossRef.x = W / 2; G.bossRef.y = 195; G.bossRef.fireCd = 0; for (let i = 0; i < 14; i++) update(1 / 60); }
     G.player.x = W / 2; G.player.y = 470; G.player.vx = 0; G.player.vy = 0;
-    G.player.dead = false; G.player.hp = 60; G.player.invuln = 0; G.player.shield = true;
+    G.player.dead = false; G.player.hp = 60; G.player.invuln = 2.2; G.player.shield = true;
     G.flashTimer = 0;
     if (G.bossRef) { // mid-fight frame: centered boss at half health, no white flash
       G.bossRef.x = W / 2; G.bossRef.y = 195;
@@ -130,7 +152,9 @@ export function stageShot(kind) {
       G.bossRef.flash = 0;
       G.bossRef.fireCd = 2; // hold fire so the captured frame stays as staged
     }
-    G.ebullets = G.ebullets.filter((b) => dist2(b.x, b.y, G.player.x, G.player.y) > 82 * 82);
+    burst(G.player.x + 18, 252, '#ff4d94', 12, 200, 0.35, 2.2);
+    burst(G.player.x - 22, 258, '#ffd7e6', 8, 170, 0.3, 2);
+    G.ebullets = G.ebullets.filter((b) => dist2(b.x, b.y, G.player.x, G.player.y) > 68 * 68);
     G.texts = G.texts.filter((tx) => dist2(tx.x, tx.y, G.player.x, G.player.y) > 95 * 95);
   }
   if (kind === 'play' || kind === 'boss') { // one spawn telegraph, away from elites

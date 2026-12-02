@@ -1,7 +1,7 @@
 // HUD, overclock draft, title and game-over screens.
 import { W, H, COMBO, ENEMIES, COLORS, ARENA } from './config.js';
 import { G, clamp, comboMultiplier } from './state.js';
-import { drawWorld, anvilPath } from './render.js';
+import { drawWorld, anvilPath, drawTitleAnvil, drawCornerBrackets, drawGlow } from './render.js';
 
 export function formatBuildTags() {
   const tags = [];
@@ -166,6 +166,11 @@ export function drawHUD(t) {
     G.ctx.fillStyle = COLORS.text;
     G.ctx.font = 'bold 26px system-ui, sans-serif';
     G.ctx.fillText('CHOOSE OVERCLOCK', W / 2, H / 2 - 104);
+    G.ctx.lineWidth = 2;
+    G.ctx.strokeStyle = 'rgba(93,242,255,0.55)';
+    G.ctx.beginPath(); G.ctx.moveTo(W / 2 - 190, H / 2 - 112); G.ctx.lineTo(W / 2 - 142, H / 2 - 112); G.ctx.stroke();
+    G.ctx.strokeStyle = 'rgba(255,157,77,0.55)';
+    G.ctx.beginPath(); G.ctx.moveTo(W / 2 + 142, H / 2 - 112); G.ctx.lineTo(W / 2 + 190, H / 2 - 112); G.ctx.stroke();
     const CARD_STYLE = {
       firepower: '#5df2ff', thrusters: '#ff9d4d', plating: '#7dffb0', arsenal: '#ffd94d',
       ordnance: '#ff5d8f', piercing: '#5df2ff', trailblaze: '#ff9d4d', grazecharge: '#c44dff',
@@ -177,10 +182,25 @@ export function drawHUD(t) {
       const accent = CARD_STYLE[opt.id] ?? COLORS.gold;
       G.ctx.fillStyle = 'rgba(10,14,40,0.95)';
       G.ctx.fillRect(x, y, cw, ch);
+      const sheen = G.ctx.createLinearGradient(0, y, 0, y + 68);
+      sheen.addColorStop(0, accent + '1c');
+      sheen.addColorStop(1, 'rgba(0,0,0,0)');
+      G.ctx.fillStyle = sheen;
+      G.ctx.fillRect(x, y, cw, 68);
+      G.ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      G.ctx.lineWidth = 1.4;
+      for (const [cx, cy, sx, sy] of [[x + 5, y + ch - 5, 1, -1], [x + cw - 5, y + ch - 5, -1, -1]]) {
+        G.ctx.beginPath();
+        G.ctx.moveTo(cx + sx * 7, cy); G.ctx.lineTo(cx, cy); G.ctx.lineTo(cx, cy + sy * 7);
+        G.ctx.stroke();
+      }
       if (i === 1) { // center card carries the focus glow
-        G.ctx.strokeStyle = 'rgba(255,217,77,0.35)';
-        G.ctx.lineWidth = 6;
-        G.ctx.strokeRect(x - 3, y - 3, cw + 6, ch + 6);
+        G.ctx.strokeStyle = 'rgba(255,217,77,0.14)';
+        G.ctx.lineWidth = 8;
+        G.ctx.strokeRect(x - 4, y - 4, cw + 8, ch + 8);
+        G.ctx.strokeStyle = 'rgba(255,217,77,0.4)';
+        G.ctx.lineWidth = 3;
+        G.ctx.strokeRect(x - 2, y - 2, cw + 4, ch + 4);
       }
       G.ctx.strokeStyle = accent;
       G.ctx.lineWidth = 2;
@@ -248,14 +268,19 @@ export function drawHUD(t) {
 export function drawTitle(t) {
   // Real attract mode: the live simulation runs dimmed behind the wordmark.
   drawWorld(t);
-  G.ctx.fillStyle = 'rgba(4,5,16,0.46)';
+  // Center band protects the text; the wings stay bright with the fight.
+  const band = G.ctx.createLinearGradient(0, 0, W, 0);
+  band.addColorStop(0, 'rgba(3,4,14,0.18)');
+  band.addColorStop(0.23, 'rgba(3,4,14,0.62)');
+  band.addColorStop(0.5, 'rgba(3,4,14,0.78)');
+  band.addColorStop(0.77, 'rgba(3,4,14,0.62)');
+  band.addColorStop(1, 'rgba(3,4,14,0.18)');
+  G.ctx.fillStyle = band;
   G.ctx.fillRect(0, 0, W, H);
-  // Center shade protects the wordmark while the attract fight stays visible.
-  const vg = G.ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 620);
-  vg.addColorStop(0, 'rgba(3,4,14,0.22)');
-  vg.addColorStop(1, 'rgba(3,4,14,0.38)');
-  G.ctx.fillStyle = vg;
-  G.ctx.fillRect(0, 0, W, H);
+  drawGlow(W / 2 - 150, 190, 170, COLORS.player, 0.20);
+  drawGlow(W / 2 + 150, 190, 170, '#ff9d4d', 0.20);
+  drawTitleAnvil(t);
+  drawCornerBrackets();
   G.ctx.textAlign = 'center';
   // Two-tone wordmark: cyan PULSE, molten FORGE, centered by measured width.
   G.ctx.font = 'bold 74px system-ui, sans-serif';
@@ -282,7 +307,7 @@ export function drawTitle(t) {
   seam.addColorStop(1, '#ff9d4d');
   G.ctx.fillStyle = seam;
   G.ctx.fillRect(x0, 226, wPulse + wForge, 5);
-  G.ctx.fillStyle = COLORS.dim;
+  G.ctx.fillStyle = '#c2c9f0';
   G.ctx.font = '17px system-ui, sans-serif';
   G.ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W / 2, 258);
 
@@ -314,12 +339,18 @@ export function drawTitle(t) {
   G.ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 3.2);
   G.ctx.fillStyle = COLORS.gold;
   G.ctx.font = 'bold 22px system-ui, sans-serif';
-  G.ctx.fillStyle = 'rgba(255,217,77,0.12)';
+  const cta = G.ctx.createLinearGradient(W / 2 - 190, 512, W / 2 + 190, 552);
+  cta.addColorStop(0, 'rgba(255,180,60,0.22)');
+  cta.addColorStop(1, 'rgba(255,217,77,0.08)');
+  G.ctx.fillStyle = cta;
   G.ctx.beginPath();
   G.ctx.roundRect(W / 2 - 190, 512, 380, 40, 10);
   G.ctx.fill();
-  G.ctx.strokeStyle = 'rgba(255,217,77,0.65)';
-  G.ctx.lineWidth = 1.5;
+  G.ctx.strokeStyle = 'rgba(255,217,77,0.35)';
+  G.ctx.lineWidth = 3;
+  G.ctx.stroke();
+  G.ctx.strokeStyle = 'rgba(255,217,77,0.75)';
+  G.ctx.lineWidth = 1.2;
   G.ctx.stroke();
   G.ctx.fillStyle = COLORS.gold;
   G.ctx.fillText('PRESS ENTER OR CLICK TO START', W / 2, 540);
