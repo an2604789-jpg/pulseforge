@@ -15,10 +15,10 @@ import { AudioEngine } from './audio.js';
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 // Playfield bounds: HUD lives outside this rect, entities are clipped to it.
-const ARENA = { x: 12, y: 48, w: W - 24, h: H - 90 };
+const ARENA = { x: 12, y: 86, w: W - 24, h: H - 128 };
 const ARENA_B = ARENA.y + ARENA.h;
 const params = new URLSearchParams(location.search);
-const SHOT = params.get('shot'); // title | play | boss | over — staged scenes for screenshots
+const SHOT = params.get('shot'); // title | play | boss | choice — staged scenes for screenshots
 if (SHOT) {
   // Screenshot mode: the canvas fills the viewport exactly, no page chrome.
   document.getElementById('hint').style.display = 'none';
@@ -66,8 +66,8 @@ canvas.addEventListener('mousedown', (e) => {
     const p = canvasPos(e);
     for (let i = 0; i < 3; i++) {
       const x = W / 2 + (i - 1) * 248 - 115;
-      const y = H / 2 - 70;
-      if (p.x >= x && p.x <= x + 230 && p.y >= y && p.y <= y + 108) { chooseOverclock(i); break; }
+      const y = H / 2 - 80;
+      if (p.x >= x && p.x <= x + 230 && p.y >= y && p.y <= y + 126) { chooseOverclock(i); break; }
     }
   }
 });
@@ -211,7 +211,10 @@ const OVERCLOCKS = [
 ];
 
 function offerOverclock() {
-  const pool = [...OVERCLOCKS];
+  // One-time mechanism cards leave the pool once owned.
+  const pool = OVERCLOCKS.filter((o) =>
+    !(o.id === 'trailblaze' && runStats.trailBlaze) &&
+    !(o.id === 'grazecharge' && runStats.grazeCharge));
   choiceOptions = [];
   for (let i = 0; i < 3 && pool.length > 0; i++) {
     choiceOptions.push(pool.splice(randInt(0, pool.length - 1), 1)[0]);
@@ -239,10 +242,10 @@ function spawnEnemy(type) {
   let x = 0, y = 0;
   for (let tries = 0; tries < 12; tries++) {
     const edge = randInt(0, 3);
-    if (edge === 0) { x = rand(40, W - 40); y = 46; }
-    else if (edge === 1) { x = rand(40, W - 40); y = H - 46; }
-    else if (edge === 2) { x = 46; y = rand(60, H - 60); }
-    else { x = W - 46; y = rand(60, H - 60); }
+    if (edge === 0) { x = rand(40, W - 40); y = ARENA.y + 18; }
+    else if (edge === 1) { x = rand(40, W - 40); y = ARENA_B - 18; }
+    else if (edge === 2) { x = ARENA.x + 34; y = rand(ARENA.y + 30, ARENA_B - 30); }
+    else { x = ARENA.x + ARENA.w - 34; y = rand(ARENA.y + 30, ARENA_B - 30); }
     if (dist2(x, y, player.x, player.y) > 200 * 200) break;
   }
   const hpScale = 1 + (wave - 1) * 0.09;
@@ -353,10 +356,10 @@ function useBomb() {
   ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > PLAYER.bombRadius * PLAYER.bombRadius);
 }
 
-function damageEnemy(e, dmg) {
+function damageEnemy(e, dmg, knockback = true) {
   e.hp -= dmg;
   e.flash = 0.08;
-  if (e.type !== 'boss') { // knockback sells the hit
+  if (knockback && e.type !== 'boss') { // knockback sells the hit
     const dx = e.x - player.x, dy = e.y - player.y;
     const d = Math.hypot(dx, dy) || 1;
     e.vx += (dx / d) * 55; e.vy += (dy / d) * 55;
@@ -448,8 +451,8 @@ function updatePlayer(dt) {
     const t = elapsed * 0.7;
     mx = Math.cos(t) * 0.8 + ((W / 2 - player.x) / W) * 1.6;
     my = Math.sin(t * 1.3) * 0.8 + ((H * 0.55 - player.y) / H) * 1.6;
-    let best = null, bd = Infinity;
-    for (const e of enemies) { const d = dist2(e.x, e.y, player.x, player.y); if (d < bd) { bd = d; best = e; } }
+    let best = bossRef && !bossRef.dead ? bossRef : null, bd = Infinity;
+    if (!best) for (const e of enemies) { const d = dist2(e.x, e.y, player.x, player.y); if (d < bd) { bd = d; best = e; } }
     if (best) { mouse.x = best.x; mouse.y = best.y; }
     if (rng() < dt * 0.25) dashQueued = true;
   } else {
@@ -498,11 +501,15 @@ function updatePlayer(dt) {
   player.y = clamp(player.y + player.vy * dt, ARENA.y + 14, ARENA_B - 14);
   // Dash afterimages; with TRAIL BLAZE they burn enemies that cross them.
   if (player.dashT > 0) player.trail.push({ x: player.x, y: player.y, angle: player.angle, life: 0.45 });
+  const burned = new Set(); // one burn tick per enemy per frame, no knockback
   for (const tp of player.trail) {
     tp.life -= dt;
     if (runStats.trailBlaze && tp.life > 0.15) {
       for (const e of enemies) {
-        if (!e.dead && e.spawnT <= 0 && dist2(tp.x, tp.y, e.x, e.y) < (e.radius + 16) ** 2) damageEnemy(e, 26 * dt);
+        if (!e.dead && e.spawnT <= 0 && !burned.has(e) && dist2(tp.x, tp.y, e.x, e.y) < (e.radius + 16) ** 2) {
+          burned.add(e);
+          damageEnemy(e, 55 * dt, false);
+        }
       }
     }
   }
@@ -581,7 +588,7 @@ function updateEnemy(e, dt) {
     const frac = e.hp / e.maxHp;
     const phase = frac > 0.66 ? 0 : frac > 0.33 ? 1 : 2;
     if (phase !== e.phase) { e.phase = phase; e.phaseT = 0; ring(e.x, e.y, def.color, 160, 0.5); flash('WARDEN ENRAGED'); }
-    const hoverY = 150;
+    const hoverY = 195;
     ax = Math.sin(e.t * 0.6) * def.speed * 1.6;
     ay = (hoverY - e.y) * 1.4 + (phase === 2 ? Math.sin(e.t * 1.7) * 40 : 0);
     e.fireCd -= dt;
@@ -598,14 +605,14 @@ function updateEnemy(e, dt) {
           const a = (i / 14) * Math.PI * 2 + e.phaseT * 2.2;
           ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, life: 5, grazed: false });
         }
-      } else { // dense ring plus an aimed three-shot burst
+      } else { // heavy slow ring plus fast aimed needles
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * Math.PI * 2 - e.phaseT * 1.4;
-          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, life: 5, grazed: false });
+          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, life: 5, grazed: false, kind: 'heavy' });
         }
         for (let i = -1; i <= 1; i++) {
           const a = baseA + i * 0.16;
-          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 245, vy: Math.sin(a) * 245, life: 4, grazed: false });
+          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, life: 4, grazed: false, kind: 'needle' });
         }
       }
       audio.enemyShoot();
@@ -846,7 +853,10 @@ function drawBackground(t) {
   // Forge-orange corner brackets frame the arena.
   ctx.strokeStyle = 'rgba(255,157,77,0.55)';
   ctx.lineWidth = 3;
-  for (const [cx, cy, sx, sy] of [[14, 50, 1, 1], [W - 14, 50, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]) {
+  const corners = state === 'title'
+    ? [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]
+    : [[ARENA.x + 2, ARENA.y + 2, 1, 1], [ARENA.x + ARENA.w - 2, ARENA.y + 2, -1, 1], [ARENA.x + 2, ARENA_B - 2, 1, -1], [ARENA.x + ARENA.w - 2, ARENA_B - 2, -1, -1]];
+  for (const [cx, cy, sx, sy] of corners) {
     ctx.beginPath();
     ctx.moveTo(cx + sx * 26, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * 26);
     ctx.stroke();
@@ -1068,9 +1078,9 @@ function drawEnemy(e, t) {
   if ((e.type === 'tank' || e.elite) && e.hp < e.maxHp) { // boss HP lives in the top bar only
     const w = e.radius * 2;
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(e.x - w / 2, e.y - e.radius - 12, w, 5);
+    ctx.fillRect(e.x - w / 2, e.y - e.radius - 20, w, 5);
     ctx.fillStyle = def.color;
-    ctx.fillRect(e.x - w / 2, e.y - e.radius - 12, w * clamp(e.hp / e.maxHp, 0, 1), 5);
+    ctx.fillRect(e.x - w / 2, e.y - e.radius - 20, w * clamp(e.hp / e.maxHp, 0, 1), 5);
   }
 }
 
@@ -1128,18 +1138,45 @@ function drawWorld(t) {
     ctx.stroke();
   }
   for (const b of ebullets) {
-    ctx.fillStyle = 'rgba(255,93,143,0.22)';
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 8.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = COLORS.enemyBullet;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffd7e6';
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 1.8, 0, Math.PI * 2);
-    ctx.fill();
+    if (b.kind === 'needle') { // fast aimed shot: elongated gold dart
+      const a = Math.atan2(b.vy, b.vx);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(a);
+      ctx.fillStyle = 'rgba(255,180,77,0.3)';
+      ctx.fillRect(-11, -3.4, 22, 6.8);
+      ctx.fillStyle = '#ffb44d';
+      ctx.beginPath();
+      ctx.moveTo(10, 0); ctx.lineTo(-8, 3); ctx.lineTo(-8, -3);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (b.kind === 'heavy') { // slow phase-3 ring: big violet orb
+      ctx.fillStyle = 'rgba(196,77,255,0.25)';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c44dff';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f3d9ff';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else { // standard orb
+      ctx.fillStyle = 'rgba(255,93,143,0.22)';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = COLORS.enemyBullet;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd7e6';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   for (const p of particles) {
     const a = clamp(p.life / p.max, 0, 1);
@@ -1209,11 +1246,11 @@ function drawHUD(t) {
     ctx.textAlign = 'left';
     ctx.fillStyle = mult >= 4 ? COLORS.gold : COLORS.text;
     ctx.font = 'bold 17px system-ui, sans-serif';
-    ctx.fillText(`COMBO x${mult}`, 20, 68);
+    ctx.fillText(`COMBO x${mult}`, 20, 64);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(20, 74, 110, 5);
+    ctx.fillRect(20, 69, 110, 5);
     ctx.fillStyle = mult >= 4 ? COLORS.gold : COLORS.player;
-    ctx.fillRect(20, 74, 110 * clamp(comboTimer / COMBO.window, 0, 1), 5);
+    ctx.fillRect(20, 69, 110 * clamp(comboTimer / COMBO.window, 0, 1), 5);
   }
   // Compact build readout: the draft stays visible during combat.
   {
@@ -1224,7 +1261,7 @@ function drawHUD(t) {
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(255,217,77,0.75)';
     ctx.font = 'bold 10px system-ui, sans-serif';
-    ctx.fillText(tags.join(' · '), 20, 94);
+    ctx.fillText(tags.join(' · '), 20, 82);
   }
 
   // Boss bar.
@@ -1233,11 +1270,11 @@ function drawHUD(t) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd7e6';
     ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.fillText('THE WARDEN', W / 2, 66);
+    ctx.fillText('THE WARDEN', W / 2, 60);
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(W / 2 - bw / 2, 72, bw, 9);
+    ctx.fillRect(W / 2 - bw / 2, 66, bw, 9);
     ctx.fillStyle = ENEMIES.boss.color;
-    ctx.fillRect(W / 2 - bw / 2, 72, bw * clamp(bossRef.hp / bossRef.maxHp, 0, 1), 9);
+    ctx.fillRect(W / 2 - bw / 2, 66, bw * clamp(bossRef.hp / bossRef.maxHp, 0, 1), 9);
   }
 
   // Hull bar, bottom center.
@@ -1316,36 +1353,87 @@ function drawHUD(t) {
 
   // Overclock choice cards between waves.
   if (waveState === 'choice' && state === 'playing') {
+    // Dim the field so the draft reads as a decision screen.
+    ctx.fillStyle = 'rgba(4,5,16,0.72)';
+    ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
     ctx.textAlign = 'center';
     ctx.fillStyle = COLORS.text;
     ctx.font = 'bold 26px system-ui, sans-serif';
-    ctx.fillText('CHOOSE OVERCLOCK', W / 2, H / 2 - 92);
+    ctx.fillText('CHOOSE OVERCLOCK', W / 2, H / 2 - 104);
+    const CARD_STYLE = {
+      firepower: '#5df2ff', thrusters: '#ff9d4d', plating: '#7dffb0', arsenal: '#ffd94d',
+      ordnance: '#ff5d8f', piercing: '#5df2ff', trailblaze: '#ff9d4d', grazecharge: '#c44dff',
+    };
     choiceOptions.forEach((opt, i) => {
-      const cw = 230, ch = 108;
+      const cw = 230, ch = 126;
       const x = W / 2 + (i - 1) * (cw + 18) - cw / 2;
-      const y = H / 2 - 70;
-      ctx.fillStyle = 'rgba(10,14,40,0.88)';
+      const y = H / 2 - 80;
+      const accent = CARD_STYLE[opt.id] ?? COLORS.gold;
+      ctx.fillStyle = 'rgba(10,14,40,0.95)';
       ctx.fillRect(x, y, cw, ch);
-      ctx.strokeStyle = COLORS.gold;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, cw, ch);
-      ctx.fillStyle = COLORS.gold;
+      ctx.fillStyle = accent;
+      ctx.fillRect(x, y, cw, 5);
+      // Vector icon per card.
+      ctx.save();
+      ctx.translate(x + cw / 2, y + 34);
+      ctx.strokeStyle = accent;
+      ctx.fillStyle = accent;
+      ctx.lineWidth = 2.4;
+      if (opt.id === 'piercing') {
+        ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(10, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(8, -6); ctx.lineTo(8, 6); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.arc(-4, 0, 6, 0, Math.PI * 2); ctx.stroke();
+      } else if (opt.id === 'trailblaze') {
+        ctx.beginPath();
+        ctx.moveTo(0, -12); ctx.quadraticCurveTo(10, 2, 4, 10); ctx.quadraticCurveTo(0, 13, -4, 10);
+        ctx.quadraticCurveTo(-10, 2, 0, -12); ctx.fill();
+      } else if (opt.id === 'grazecharge') {
+        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+      } else if (opt.id === 'firepower') {
+        ctx.beginPath(); ctx.moveTo(-12, 8); ctx.lineTo(0, -12); ctx.lineTo(12, 8); ctx.lineTo(0, 3); ctx.closePath(); ctx.fill();
+      } else if (opt.id === 'thrusters') {
+        ctx.beginPath(); ctx.moveTo(-14, -6); ctx.lineTo(6, -6); ctx.moveTo(-14, 2); ctx.lineTo(12, 2); ctx.moveTo(-14, 10); ctx.lineTo(6, 10); ctx.stroke();
+      } else if (opt.id === 'plating') {
+        ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(11, -6); ctx.lineTo(11, 4); ctx.quadraticCurveTo(11, 11, 0, 13); ctx.quadraticCurveTo(-11, 11, -11, 4); ctx.lineTo(-11, -6); ctx.closePath(); ctx.stroke();
+      } else if (opt.id === 'arsenal') {
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(0, -6); ctx.moveTo(0, 6); ctx.lineTo(0, 14); ctx.moveTo(-14, 0); ctx.lineTo(-6, 0); ctx.moveTo(6, 0); ctx.lineTo(14, 0); ctx.stroke();
+      } else { // ordnance
+        ctx.beginPath(); ctx.arc(0, 2, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, -13); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = accent;
       ctx.font = 'bold 15px system-ui, sans-serif';
-      ctx.fillText(`[${i + 1}]`, x + cw / 2, y + 26);
+      ctx.fillText(`[${i + 1}]`, x + cw / 2, y + 66);
       ctx.fillStyle = COLORS.text;
       ctx.font = 'bold 19px system-ui, sans-serif';
-      ctx.fillText(opt.name, x + cw / 2, y + 54);
+      ctx.fillText(opt.name, x + cw / 2, y + 90);
       ctx.fillStyle = COLORS.dim;
       ctx.font = '13px system-ui, sans-serif';
-      ctx.fillText(opt.desc, x + cw / 2, y + 80);
+      ctx.fillText(opt.desc, x + cw / 2, y + 112);
     });
     ctx.fillStyle = COLORS.dim;
     ctx.font = '14px system-ui, sans-serif';
-    ctx.fillText('Press 1 / 2 / 3', W / 2, H / 2 + 66);
-    // Current multiplicative build, so the draft reads as a build decision.
-    ctx.fillStyle = COLORS.gold;
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.fillText(`BUILD  DMG x${runStats.damageMul.toFixed(2)} · SPD x${runStats.speedMul.toFixed(2)} · DASH x${runStats.dashCdMul.toFixed(2)} · HULL +${runStats.maxHpBonus}`, W / 2, H / 2 + 92);
+    ctx.fillText('Click a card or press 1 / 2 / 3', W / 2, H / 2 + 74);
+    // Only earned, non-default build parts are worth printing.
+    const build = [];
+    if (runStats.damageMul > 1) build.push(`DMG x${runStats.damageMul.toFixed(2)}`);
+    if (runStats.speedMul > 1) build.push(`SPD x${runStats.speedMul.toFixed(2)}`);
+    if (runStats.dashCdMul < 1) build.push(`DASH x${runStats.dashCdMul.toFixed(2)}`);
+    if (runStats.maxHpBonus > 0) build.push(`HULL +${runStats.maxHpBonus}`);
+    if (runStats.pierce > 0) build.push(`PIERCE ${runStats.pierce}`);
+    if (runStats.trailBlaze) build.push('TRAIL BLAZE');
+    if (runStats.grazeCharge) build.push('GRAZE→BOMB');
+    if (build.length > 0) {
+      ctx.fillStyle = COLORS.gold;
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(`BUILD  ${build.join(' · ')}`, W / 2, H / 2 + 100);
+    }
   }
 
 }
@@ -1361,6 +1449,21 @@ function drawTitle(t) {
     drawEnemy(e, t);
     e.x = px; e.y = py;
   }
+  // Attract fire drifting slowly behind the wordmark.
+  ctx.fillStyle = 'rgba(93,242,255,0.5)';
+  for (const b of bullets) ctx.fillRect(b.x + Math.sin(t + b.y) * 4, b.y - ((t * 30 + b.x) % 60), 8, 3);
+  for (const b of ebullets) {
+    ctx.fillStyle = b.kind === 'needle' ? 'rgba(255,180,77,0.6)' : 'rgba(255,93,143,0.55)';
+    ctx.beginPath();
+    ctx.arc(b.x, b.y + ((t * 18 + b.x) % 50), 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Vignette keeps the wordmark the brightest thing on screen.
+  const vg = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 620);
+  vg.addColorStop(0, 'rgba(3,4,14,0)');
+  vg.addColorStop(1, 'rgba(3,4,14,0.55)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   // Two-tone wordmark: cyan PULSE, molten FORGE, centered by measured width.
   ctx.font = 'bold 74px system-ui, sans-serif';
@@ -1391,8 +1494,8 @@ function drawTitle(t) {
   ctx.font = '17px system-ui, sans-serif';
   ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W / 2, 258);
 
-  ctx.fillStyle = COLORS.gold;
-  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(159,216,255,0.85)';
+  ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · WARDEN EVERY 5TH WAVE', W / 2, 330);
   // Keycap control bar along the bottom.
   const caps = [['WASD', 'move'], ['MOUSE', 'aim + fire'], ['SPACE', 'dash'], ['E', 'nova bomb'], ['1·2·3', 'overclock']];
@@ -1419,6 +1522,11 @@ function drawTitle(t) {
   ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3.2);
   ctx.fillStyle = COLORS.gold;
   ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.strokeStyle = 'rgba(255,217,77,0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(W / 2 - 190, 512, 380, 40, 10);
+  ctx.stroke();
   ctx.fillText('PRESS ENTER OR CLICK TO START', W / 2, 540);
   ctx.globalAlpha = 1;
   ctx.fillStyle = COLORS.dim;
@@ -1507,6 +1615,13 @@ function stageShot(kind) {
       const e = spawnEnemy(type);
       e.x = spots[i][0]; e.y = spots[i][1]; e.spawnT = 0;
     });
+    // Attract-mode fire: frozen bullet streams the title drifts behind glass.
+    for (let i = 0; i < 14; i++) {
+      bullets.push({ x: 120 + i * 55, y: 430 - (i % 4) * 26, vx: 0, vy: 0, life: 9, pierce: 0, lastHit: null });
+    }
+    for (let i = 0; i < 10; i++) {
+      ebullets.push({ x: 160 + i * 70, y: 120 + (i % 3) * 30, vx: 0, vy: 0, life: 9, grazed: false, kind: i % 4 === 0 ? 'needle' : 'orb' });
+    }
     return;
   }
   state = 'playing';
@@ -1514,6 +1629,7 @@ function stageShot(kind) {
   if (kind === 'play') {
     wave = 6;
     score = 38450; combo = 54; comboTimer = 2.6; kills = 88;
+    runStats.damageMul = 1.56; runStats.pierce = 1; runStats.trailBlaze = true;
     player.x = W / 2; player.y = H * 0.62;
     player.weapon = 5; player.hp = 82; player.bombs = 3; lives = 2;
     const ringTypes = ['chaser', 'dart', 'weaver', 'shooter', 'splitter', 'chaser', 'lancer', 'dart', 'weaver', 'chaser', 'splitter', 'dart', 'shooter', 'chaser', 'weaver', 'lancer', 'dart', 'chaser'];
@@ -1535,6 +1651,7 @@ function stageShot(kind) {
   } else if (kind === 'boss') {
     wave = 5;
     score = 47200; combo = 34; comboTimer = 2.7; kills = 96;
+    runStats.damageMul = 1.56; runStats.pierce = 1; runStats.trailBlaze = true;
     player.weapon = 4; player.hp = 64; player.bombs = 2; lives = 1; player.shield = true;
     player.dashT = 0.12; player.vx = 420; player.vy = -260;
     const boss = spawnEnemy('boss');
@@ -1552,19 +1669,14 @@ function stageShot(kind) {
     choiceOptions = OVERCLOCKS.filter((o) => ['piercing', 'trailblaze', 'grazecharge'].includes(o.id));
     choiceT = 0.3;
     waveState = 'choice';
-    for (const [type, x, y] of [['chaser', 120, 130], ['weaver', 840, 140], ['tank', 140, 480], ['dart', 830, 470]]) {
-      const e = spawnEnemy(type);
-      e.x = x; e.y = y; e.spawnT = 0;
-    }
+    // Real drafts happen on a cleared field: only fading rings and loot remain.
+    ring(240, 200, COLORS.gold, 90, 0.8);
+    ring(720, 220, COLORS.player, 70, 0.8);
+    burst(240, 200, COLORS.gold, 14, 200, 0.7, 2.4);
+    burst(720, 220, COLORS.player, 12, 180, 0.7, 2.2);
+    pickups.push({ x: 180, y: 470, vx: 0, vy: 0, kind: 'heal', life: 9, t: 1 });
+    pickups.push({ x: 790, y: 460, vx: 0, vy: 0, kind: 'star', life: 9, t: 2 });
     autopilot = false; // hold the draft open for the shot
-    return;
-  } else if (kind === 'over') {
-    wave = 7;
-    score = 68930; kills = 173; grazes = 58; shotsFired = 1400; shotsHit = 812;
-    hiScore = Math.max(hiScore, score);
-    for (const type of ['chaser', 'weaver', 'tank']) spawnEnemy(type);
-    player.dead = true;
-    state = 'gameover';
     return;
   }
   // Pre-roll the live simulation so the first frame is already mid-action.
@@ -1572,40 +1684,49 @@ function stageShot(kind) {
   for (let i = 0; i < preRoll; i++) update(1 / 60);
   if (kind === 'play') {
     combo = 54; comboTimer = 2.6;
-    // One lancer caught mid-windup so its telegraphed dash line reads.
+    player.x = W / 2; player.y = H * 0.58;
+    player.vx = 300; player.vy = -180;
+    player.dashT = 0.14;
+    // One lancer caught mid-windup, aimed at the ship's final position.
     const lancer = enemies.find((e) => e.type === 'lancer' && !e.dead);
     if (lancer) {
       lancer.x = player.x - 230; lancer.y = player.y - 120;
       lancer.mode = 'windup'; lancer.modeT = 0.5;
       lancer.dashA = Math.atan2(player.y - lancer.y, player.x - lancer.x);
     }
-    // Real graze: live-speed bullets crossing the graze ring while dashing.
-    player.x = W / 2; player.y = H * 0.58;
-    player.vx = 300; player.vy = -180;
-    player.dashT = 0.14;
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.4;
+    // Real graze: live-speed bullets crossing the graze ring while dashing,
+    // staggered so each popup lands on its own spot.
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
       ebullets.push({
         x: player.x + Math.cos(a) * 30, y: player.y + Math.sin(a) * 30,
         vx: -Math.sin(a) * 230, vy: Math.cos(a) * 230, life: 3, grazed: false,
       });
+      update(1 / 60);
+      update(1 / 60);
     }
-    for (let i = 0; i < 4; i++) update(1 / 60);
-    texts = texts.filter((tx) => dist2(tx.x, tx.y, 300, 300) > 60 * 60);
+    const seen = new Set();
+    texts = texts.filter((tx) => {
+      if (dist2(tx.x, tx.y, 300, 300) <= 60 * 60) return false;
+      const key = tx.str;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
   if (kind === 'boss') {
-    player.x = 565; player.y = 470; player.vx = 0; player.vy = 0; player.shield = true;
+    player.x = W / 2; player.y = 470; player.vx = 0; player.vy = 0; player.shield = true;
     // Two more real volleys so the barrage reads at full density.
     if (bossRef) { bossRef.fireCd = 0; for (let i = 0; i < 36; i++) update(1 / 60); bossRef.fireCd = 0; for (let i = 0; i < 14; i++) update(1 / 60); }
-    player.x = 565; player.y = 470; player.vx = 0; player.vy = 0;
-    player.dead = false; player.hp = 64; player.invuln = 0; player.shield = true;
+    player.x = W / 2; player.y = 470; player.vx = 0; player.vy = 0;
+    player.dead = false; player.hp = 100; player.invuln = 0; player.shield = true;
     flashTimer = 0;
-    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 70 * 70);
+    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 170 * 170);
     texts = texts.filter((tx) => dist2(tx.x, tx.y, player.x, player.y) > 95 * 95);
   }
   if (kind === 'play' || kind === 'boss') { // one spawn telegraph, away from elites
     const s = spawnEnemy(kind === 'boss' ? 'weaver' : 'chaser');
-    s.x = 120; s.y = 110; s.spawnT = 0.3;
+    s.x = 140; s.y = 150; s.spawnT = 0.3;
   }
 }
 
