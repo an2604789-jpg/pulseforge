@@ -32,7 +32,12 @@ Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. 
 
 ## Code map
 
-- `game/src/main.js` — game loop, input, enemies, boss, rendering, screenshot staging
+- `game/src/main.js` — bootstrap, input and the frame loop
+- `game/src/state.js` — shared run state (`G`) and deterministic helpers
+- `game/src/run.js` / `waves.js` — run lifecycle and wave queues
+- `game/src/combat.js` / `enemies.js` / `player.js` / `update.js` — simulation rules and AI
+- `game/src/render.js` / `hud.js` / `effects.js` — arena, screens and feedback effects
+- `game/src/shots.js` — screenshot staging and title attract mode
 - `game/src/config.js` — all tuning: player, weapons, combo, enemies, waves, colors
 - `game/src/audio.js` — synthesized sound effects and adaptive music (no audio files)
 

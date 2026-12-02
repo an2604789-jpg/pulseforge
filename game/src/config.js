@@ -5,6 +5,10 @@
 export const W = 960;
 export const H = 640;
 
+// Playfield bounds: HUD lives outside this rect, entities are clipped to it.
+export const ARENA = { x: 12, y: 86, w: W - 24, h: H - 128 };
+export const ARENA_B = ARENA.y + ARENA.h;
+
 export const PLAYER = {
   radius: 13,
   speed: 265,

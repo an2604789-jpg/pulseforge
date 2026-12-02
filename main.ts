@@ -1,5 +1,6 @@
 // PULSEFORGE hands itself in here (Node 22, standard library only). The game lives in game/ as
-// plain static files: index.html plus three ES modules (config, audio, main) and one stylesheet,
+// plain static files: index.html plus focused ES modules (config, state, run, waves, combat,
+// enemies, player, update, effects, render, hud, shots, audio, main) and one stylesheet,
 // no library and no network request, so any static server can host it offline. This program
 // copies game/ and screenshots/ from beside this file to /output and writes /output/dossier.json
 // with the vendored make.fun library — that dossier is what the judge reads. The game itself is a
