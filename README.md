@@ -4,7 +4,37 @@
 [![rank](https://make.fun/badge/best-arcade-game-20261201-2000/an2604789-jpg/pulseforge/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
 [![reward](https://make.fun/badge/best-arcade-game-20261201-2000/an2604789-jpg/pulseforge/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
 
-PULSEFORGE is a neon twin-stick arena shooter: chain kills to raise your combo multiplier to x8, graze enemy fire for bonus points (dash-grazes pay double), dash through telegraphed lancer strikes and crowned elites, pick an overclock upgrade after every wave to shape your build, and bring down the Warden every fifth wave. WASD moves, mouse aims and fires, SPACE dashes, E drops a nova bomb, 1/2/3 choose overclocks, P pauses, M mutes.
+PULSEFORGE is a forge-themed twin-stick arena shooter about trading risk for score.
+
+## The loop
+
+Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. Grazing enemy fire scores points and refreshes the combo timer, and dash-grazes pay double — the game rewards threading through bullet patterns instead of hiding from them. Clear a wave and you draft one of three OVERCLOCKS; the bonuses stack multiplicatively for the rest of the run, so each run becomes a build. Every fifth wave, the Warden arrives with three phases of radial fire and summoned minions.
+
+## Systems
+
+- 9 enemy types with distinct roles (pressure, snaking darts, wide-orbit weavers, ranged shooters, splitters, telegraphed lancers, tanks, the Warden), plus crowned elite variants that always drop a pickup
+- Fair telegraphs everywhere: enemies spawn harmless, lancers lock a visible dash line, shooters and the boss charge before firing
+- Weapon levels 1–5, six pickup kinds, nova bombs, dash i-frames, graze scoring
+- A reactive arena grid warped by explosions, and a ship core that heats from cyan to white-hot as the combo climbs
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| WASD / arrows | Move |
+| Mouse | Aim, hold click (or J) to fire |
+| SPACE / Shift | Dash (brief invulnerability) |
+| E / K / right-click | Nova bomb |
+| 1 / 2 / 3 | Choose an overclock |
+| P / Esc | Pause |
+| M | Mute |
+| Enter | Start / restart |
+
+## Code map
+
+- `game/src/main.js` — game loop, input, enemies, boss, rendering, screenshot staging
+- `game/src/config.js` — all tuning: player, weapons, combo, enemies, waves, colors
+- `game/src/audio.js` — synthesized sound effects and adaptive music (no audio files)
 
 ## Run it
 

@@ -1,8 +1,13 @@
-// PULSEFORGE — a neon twin-stick arena shooter.
-// WASD/arrows move, mouse aims, hold click (or J) to fire, SPACE dash,
-// E / right-click bomb, P pause, M mute, ENTER start/restart.
-// Survive escalating waves, chain kills for combo multipliers, graze enemy
-// fire for bonus points, and bring down the Warden every fifth wave.
+// PULSEFORGE — a forge-themed twin-stick arena shooter built around risk.
+// Core loop: kills and grazes feed the combo (up to x8); taking a hit halves
+// it. Clear a wave, draft one of three OVERCLOCKS, and the multiplicative
+// build carries into the next, harder wave. Every fifth wave: the Warden.
+// Fairness first: enemies spawn harmless with telegraphs, lancers lock a
+// visible dash line, shooters and the boss charge before firing.
+// Identity: a molten anvil arena, a ship core that heats with the combo,
+// and a reactive grid warped by explosions. WASD/arrows move, mouse aims,
+// hold click (or J) fires, SPACE dashes, E / right-click bombs, P pauses,
+// M mutes, ENTER starts. Screenshot scenes reuse the live update/render path.
 
 import { W, H, PLAYER, WEAPONS, COMBO, ENEMIES, WAVE, ELITE, PICKUPS, COLORS, WAVE_HUES } from './config.js';
 import { AudioEngine } from './audio.js';
@@ -102,6 +107,7 @@ function newPlayer() {
 }
 
 function resetGame() {
+  autopilot = false; // screenshot staging re-enables it after reset
   rng = mulberry32(SEED + Math.floor(elapsed ?? 0));
   runStats = { damageMul: 1, speedMul: 1, dashCdMul: 1, maxHpBonus: 0 };
   choiceOptions = []; choiceT = 0;
@@ -718,7 +724,21 @@ function drawBackground(t) {
     ctx.fillRect(s.x, s.y, s.s, s.s);
   }
 
-  // Arena grid, pulsing with the music intensity.
+  // Forge anvil emblem etched under the grid: the arena's brand mark.
+  ctx.save();
+  ctx.globalAlpha = state === 'title' ? 0.18 : 0.11;
+  ctx.fillStyle = '#ff9d4d';
+  ctx.translate(W / 2, H / 2);
+  ctx.beginPath();
+  ctx.moveTo(-132, -8); ctx.lineTo(-72, -28); ctx.lineTo(112, -28); ctx.lineTo(112, -6);
+  ctx.lineTo(46, 8); ctx.lineTo(46, 34); ctx.lineTo(82, 34); ctx.lineTo(82, 54);
+  ctx.lineTo(-82, 54); ctx.lineTo(-82, 34); ctx.lineTo(-46, 34); ctx.lineTo(-46, 8);
+  ctx.lineTo(-96, 2);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // Arena grid, pulsing with the music intensity. Explosion warps displace
+  // the grid lines, so combat feedback is visible in the floor itself.
   const pulse = 0.75 + 0.25 * Math.sin(t * 3.2);
   ctx.strokeStyle = `rgba(90,100,220,${0.10 * pulse + audio.intensity * 0.05})`;
   ctx.lineWidth = 1;
@@ -750,16 +770,6 @@ function drawBackground(t) {
   ctx.strokeStyle = 'rgba(110,125,255,0.4)';
   ctx.strokeRect(12, 48, W - 24, H - 60);
 
-  // Forge emblem watermark: the arena's molten anvil mark.
-  ctx.save();
-  ctx.globalAlpha = 0.07 + 0.02 * Math.sin(t * 1.4);
-  ctx.fillStyle = '#ff9d4d';
-  ctx.translate(W / 2, H / 2);
-  ctx.beginPath();
-  ctx.moveTo(-90, -34); ctx.lineTo(90, -34); ctx.lineTo(58, 2); ctx.lineTo(30, 2);
-  ctx.lineTo(30, 40); ctx.lineTo(-30, 40); ctx.lineTo(-30, 2); ctx.lineTo(-58, 2);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
   // Forge-orange corner brackets frame the arena.
   ctx.strokeStyle = 'rgba(255,157,77,0.55)';
   ctx.lineWidth = 3;
@@ -786,6 +796,11 @@ function drawPlayer(t) {
     // blink while invulnerable (skip half the frames)
     if (player.invuln < 1.6) return;
   }
+  // Dark halo separates the ship from enemy fire at thumbnail size.
+  ctx.fillStyle = 'rgba(3,4,14,0.55)';
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
+  ctx.fill();
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
@@ -797,11 +812,13 @@ function drawPlayer(t) {
   ctx.beginPath();
   ctx.moveTo(-10, 4); ctx.lineTo(-10 - flame, 0); ctx.lineTo(-10, -4);
   ctx.closePath(); ctx.fill();
-  // Hull
+  // Hull: a wide hammerhead silhouette, readable in small screenshots.
   ctx.fillStyle = COLORS.player;
+  ctx.strokeStyle = 'rgba(3,10,24,0.9)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(16, 0); ctx.lineTo(-11, 9); ctx.lineTo(-6, 0); ctx.lineTo(-11, -9);
-  ctx.closePath(); ctx.fill();
+  ctx.moveTo(20, 0); ctx.lineTo(-11, 11); ctx.lineTo(-6, 0); ctx.lineTo(-11, -11);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.fillStyle = COLORS.playerCore;
   ctx.beginPath();
   ctx.moveTo(9, 0); ctx.lineTo(-5, 4.5); ctx.lineTo(-5, -4.5);
@@ -812,13 +829,13 @@ function drawPlayer(t) {
   ctx.shadowColor = '#ff9d4d';
   ctx.shadowBlur = 6 + heat * 1.6;
   ctx.beginPath();
-  ctx.arc(1, 0, 2.6 + heat * 0.16, 0, Math.PI * 2);
+  ctx.arc(1, 0, 4.2 + heat * 0.18, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(255,157,77,0.8)';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(255,157,77,0.85)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.arc(1, 0, 6.5, t * 2.4, t * 2.4 + Math.PI * 1.3);
+  ctx.arc(1, 0, 9.5, t * 2.4, t * 2.4 + Math.PI * 1.3);
   ctx.stroke();
   ctx.restore();
   if (player.shield) {
@@ -868,8 +885,17 @@ function drawEnemy(e, t) {
   }
   ctx.save();
   ctx.translate(e.x, e.y);
+  // Cheap glow: translucent under-shape instead of per-enemy shadowBlur
+  // (shadowBlur on dozens of entities collapses the frame rate).
   ctx.shadowColor = def.color;
-  ctx.shadowBlur = e.type === 'boss' ? 26 : 12;
+  ctx.shadowBlur = e.type === 'boss' ? 26 : e.elite ? 10 : 0;
+  if (e.type !== 'boss') {
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = def.color;
+    poly(0, 0, e.radius * 1.3, def.sides, e.angle);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = e.flash > 0 ? '#ffffff' : def.color;
   poly(0, 0, e.radius, def.sides, e.angle);
   ctx.fill();
@@ -952,20 +978,28 @@ function drawWorld(t) {
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  // No shadowBlur in entity loops: glow comes from translucent under-draws.
+  ctx.shadowBlur = 0;
   for (const b of bullets) {
+    ctx.strokeStyle = 'rgba(93,242,255,0.25)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(b.x - b.vx * 0.016, b.y - b.vy * 0.016);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
     ctx.strokeStyle = COLORS.bullet;
     ctx.lineWidth = 3;
-    ctx.shadowColor = COLORS.bullet;
-    ctx.shadowBlur = 8;
     ctx.beginPath();
     ctx.moveTo(b.x - b.vx * 0.016, b.y - b.vy * 0.016);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
   for (const b of ebullets) {
+    ctx.fillStyle = 'rgba(255,93,143,0.22)';
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 8.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = COLORS.enemyBullet;
-    ctx.shadowColor = COLORS.enemyBullet;
-    ctx.shadowBlur = 10;
     ctx.beginPath();
     ctx.arc(b.x, b.y, 4.2, 0, Math.PI * 2);
     ctx.fill();
@@ -978,8 +1012,6 @@ function drawWorld(t) {
     const a = clamp(p.life / p.max, 0, 1);
     ctx.globalAlpha = a;
     ctx.fillStyle = p.color;
-    ctx.shadowColor = p.color;
-    ctx.shadowBlur = p.glow ? 8 : 0;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size * (0.5 + a * 0.5), 0, Math.PI * 2);
     ctx.fill();
@@ -990,8 +1022,6 @@ function drawWorld(t) {
     ctx.globalAlpha = a * 0.8;
     ctx.strokeStyle = r.color;
     ctx.lineWidth = 2.5;
-    ctx.shadowColor = r.color;
-    ctx.shadowBlur = 10;
     ctx.beginPath();
     ctx.arc(r.x, r.y, Math.max(0.1, r.r), 0, Math.PI * 2);
     ctx.stroke();
@@ -1167,6 +1197,10 @@ function drawHUD(t) {
     ctx.fillStyle = COLORS.dim;
     ctx.font = '14px system-ui, sans-serif';
     ctx.fillText('Press 1 / 2 / 3', W / 2, H / 2 + 66);
+    // Current multiplicative build, so the draft reads as a build decision.
+    ctx.fillStyle = COLORS.gold;
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.fillText(`BUILD  DMG x${runStats.damageMul.toFixed(2)} · SPD x${runStats.speedMul.toFixed(2)} · DASH x${runStats.dashCdMul.toFixed(2)} · HULL +${runStats.maxHpBonus}`, W / 2, H / 2 + 92);
   }
   void t;
 }
@@ -1176,34 +1210,48 @@ function drawTitle(t) {
   // A few drifting enemies as set dressing behind the title.
   for (const e of enemies) drawEnemy(e, t);
   ctx.textAlign = 'center';
-  ctx.fillStyle = COLORS.player;
+  // Two-tone wordmark: cyan PULSE, molten FORGE, centered by measured width.
   ctx.font = 'bold 74px system-ui, sans-serif';
+  const wPulse = ctx.measureText('PULSE').width;
+  const wForge = ctx.measureText('FORGE').width;
+  const x0 = W / 2 - (wPulse + wForge) / 2;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = COLORS.player;
   ctx.shadowColor = COLORS.player;
   ctx.shadowBlur = 26;
-  ctx.fillText('PULSEFORGE', W / 2, 210);
+  ctx.fillText('PULSE', x0, 210);
+  const fg = ctx.createLinearGradient(x0 + wPulse, 0, x0 + wPulse + wForge, 0);
+  fg.addColorStop(0, '#ff9d4d');
+  fg.addColorStop(0.6, '#ffd24d');
+  fg.addColorStop(1, '#ffffff');
+  ctx.fillStyle = fg;
+  ctx.shadowColor = '#ff9d4d';
+  ctx.fillText('FORGE', x0 + wPulse, 210);
   ctx.shadowBlur = 0;
+  ctx.textAlign = 'center';
+  // Molten seam under the wordmark.
+  const seam = ctx.createLinearGradient(x0, 0, x0 + wPulse + wForge, 0);
+  seam.addColorStop(0, COLORS.player);
+  seam.addColorStop(1, '#ff9d4d');
+  ctx.fillStyle = seam;
+  ctx.fillRect(x0, 226, wPulse + wForge, 5);
   ctx.fillStyle = COLORS.dim;
   ctx.font = '17px system-ui, sans-serif';
-  ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W / 2, 244);
+  ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W / 2, 258);
 
   ctx.fillStyle = COLORS.text;
   ctx.font = '16px system-ui, sans-serif';
-  const lines = [
-    'WASD / arrows — move        Mouse — aim, hold click to fire',
-    'SPACE — dash (brief invulnerability)      E / right-click — nova bomb',
-    'P — pause        M — mute',
-    '',
-    'Kills build your COMBO multiplier (up to x8). Near misses on enemy',
-    'fire score GRAZE points. Clear a wave, then pick an OVERCLOCK (1/2/3).',
-    'Every 5th wave, THE WARDEN comes. How deep can you go?',
-  ];
-  lines.forEach((line, i) => ctx.fillText(line, W / 2, 300 + i * 26));
+  ctx.fillText('WASD / arrows — move · Mouse — aim, hold click to fire', W / 2, 316);
+  ctx.fillText('SPACE — dash · E / right-click — nova bomb · P — pause · M — mute', W / 2, 344);
+  ctx.fillStyle = COLORS.gold;
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · WARDEN EVERY 5TH WAVE', W / 2, 392);
 
-  if (Math.floor(t * 1.6) % 2 === 0) {
-    ctx.fillStyle = COLORS.gold;
-    ctx.font = 'bold 22px system-ui, sans-serif';
-    ctx.fillText('PRESS ENTER OR CLICK TO START', W / 2, 540);
-  }
+  ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3.2);
+  ctx.fillStyle = COLORS.gold;
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillText('PRESS ENTER OR CLICK TO START', W / 2, 540);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = COLORS.dim;
   ctx.font = '14px system-ui, sans-serif';
   ctx.fillText(`HI-SCORE ${String(hiScore).padStart(6, '0')}`, W / 2, 580);
@@ -1216,6 +1264,18 @@ function drawGameOver(t) {
   ctx.fillStyle = 'rgba(4,5,16,0.68)';
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
+  // Small anvil mark ties the final screen to the arena brand.
+  ctx.save();
+  ctx.translate(W / 2, 128);
+  ctx.scale(0.42, 0.42);
+  ctx.fillStyle = '#ff9d4d';
+  ctx.beginPath();
+  ctx.moveTo(-132, -8); ctx.lineTo(-72, -28); ctx.lineTo(112, -28); ctx.lineTo(112, -6);
+  ctx.lineTo(46, 8); ctx.lineTo(46, 34); ctx.lineTo(82, 34); ctx.lineTo(82, 54);
+  ctx.lineTo(-82, 54); ctx.lineTo(-82, 34); ctx.lineTo(-46, 34); ctx.lineTo(-46, 8);
+  ctx.lineTo(-96, 2);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
   ctx.fillStyle = '#ff4d6d';
   ctx.font = 'bold 58px system-ui, sans-serif';
   ctx.shadowColor = '#ff4d6d';
@@ -1269,14 +1329,16 @@ function render(t) {
 
 // ---- screenshot staging --------------------------------------------------------
 function stageShot(kind) {
-  autopilot = true;
   resetGame();
+  autopilot = true;
   if (kind === 'title') {
     state = 'title';
-    for (const type of ['chaser', 'weaver', 'shooter', 'dart', 'tank', 'splitter']) {
+    // Set dressing pinned to the edges so it never crosses the wordmark.
+    const spots = [[90, 120], [870, 110], [80, 520], [880, 530], [150, 330], [830, 320]];
+    ['chaser', 'weaver', 'shooter', 'dart', 'tank', 'splitter'].forEach((type, i) => {
       const e = spawnEnemy(type);
-      e.x = rand(90, W - 90); e.y = rand(90, H - 90);
-    }
+      e.x = spots[i][0]; e.y = spots[i][1]; e.spawnT = 0;
+    });
     return;
   }
   state = 'playing';
@@ -1297,7 +1359,7 @@ function stageShot(kind) {
     });
     const tank = spawnEnemy('tank'); tank.x = W * 0.2; tank.y = 140; tank.spawnT = 0;
     const elite = spawnEnemy('weaver'); elite.x = W * 0.8; elite.y = 150; elite.spawnT = 0;
-    elite.elite = true; elite.hp *= 3; elite.maxHp = elite.hp; elite.radius *= 1.28;
+    if (!elite.elite) { elite.elite = true; elite.hp *= 3; elite.maxHp = elite.hp; elite.radius *= 1.28; }
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       ebullets.push({ x: player.x + Math.cos(a) * 120, y: player.y + Math.sin(a) * 90, vx: -Math.cos(a) * 60, vy: -Math.sin(a) * 60, life: 3, grazed: i % 3 === 0 });
@@ -1316,7 +1378,7 @@ function stageShot(kind) {
     const boss = spawnEnemy('boss');
     boss.x = W / 2; boss.y = 150; boss.hp = Math.round(boss.maxHp * 0.28); boss.phase = 2; boss.fireCd = 0.2;
     const eliteChaser = spawnEnemy('chaser');
-    eliteChaser.elite = true; eliteChaser.hp *= 3; eliteChaser.maxHp = eliteChaser.hp; eliteChaser.radius *= 1.28;
+    if (!eliteChaser.elite) { eliteChaser.elite = true; eliteChaser.hp *= 3; eliteChaser.maxHp = eliteChaser.hp; eliteChaser.radius *= 1.28; }
     spawnEnemy('dart'); spawnEnemy('shooter'); spawnEnemy('lancer');
   } else if (kind === 'over') {
     wave = 7;
@@ -1329,18 +1391,41 @@ function stageShot(kind) {
   }
   // Pre-roll the simulation so the first rendered frame is already mid-action.
   for (let i = 0; i < 150; i++) update(1 / 60);
-  if (kind === 'play') { // hold the composed framing for the shot
+  if (kind === 'play') { // recompose after pre-roll: clear center, layered ring
     player.x = W / 2; player.y = H * 0.6; player.vx = 0; player.vy = 0;
     combo = 54; comboTimer = 2.6;
-    rings = rings.slice(-2); // declutter the center
-    texts = texts.slice(-3);
+    const radii = [190, 248, 306];
+    let idx = 0;
+    for (const e of enemies) {
+      if (e.type === 'tank') { e.x = 170; e.y = 150; e.spawnT = 0; continue; }
+      if (e.elite) { e.x = 790; e.y = 150; e.spawnT = 0; continue; }
+      const a = (idx / Math.max(1, enemies.length)) * Math.PI * 2 + (idx % 3) * 0.07;
+      const r = radii[idx % 3];
+      e.x = clamp(player.x + Math.cos(a) * r, 45, W - 45);
+      e.y = clamp(player.y + Math.sin(a) * r * 0.74, 75, H - 55);
+      e.spawnT = 0;
+      idx++;
+    }
+    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 80 * 80);
+    for (let i = 0; i < 12; i++) { // tangential graze ring, none on the ship
+      const a = (i / 12) * Math.PI * 2;
+      ebullets.push({ x: player.x + Math.cos(a) * 110, y: player.y + Math.sin(a) * 82, vx: -Math.sin(a) * 55, vy: Math.cos(a) * 55, life: 3, grazed: i % 3 === 0 });
+    }
+    rings = rings.filter((r) => dist2(r.x, r.y, player.x, player.y) > 115 * 115).slice(-1);
+    texts = texts.filter((tx) => dist2(tx.x, tx.y, player.x, player.y) > 95 * 95);
+    texts.push({ x: player.x - 112, y: player.y - 74, vy: -40, life: 0.9, max: 0.9, str: 'GRAZE +200', color: COLORS.gold, size: 15 });
+    texts.push({ x: player.x + 118, y: player.y - 58, vy: -40, life: 0.9, max: 0.9, str: 'DASH GRAZE', color: COLORS.player, size: 13 });
   }
-  if (kind === 'boss') { // dense radial barrage around the Warden
+  if (kind === 'boss') { // dense radial barrage centered on the Warden itself
+    player.x = 565; player.y = 500; player.vx = 0; player.vy = 0; player.shield = true;
+    const bx = bossRef?.x ?? W / 2;
+    const by = bossRef?.y ?? 150;
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
       const r = 120 + (i % 3) * 42;
-      ebullets.push({ x: W / 2 + Math.cos(a) * r, y: 150 + Math.sin(a) * r * 0.8, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 3, grazed: false });
+      ebullets.push({ x: bx + Math.cos(a) * r, y: by + Math.sin(a) * r * 0.8, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 3, grazed: false });
     }
+    texts = texts.filter((tx) => dist2(tx.x, tx.y, 790, 120) > 120 * 120 && dist2(tx.x, tx.y, player.x, player.y) > 95 * 95);
   }
   if (kind === 'play' || kind === 'boss') { // one spawn telegraph visible in-frame
     const s = spawnEnemy(kind === 'boss' ? 'weaver' : 'lancer');

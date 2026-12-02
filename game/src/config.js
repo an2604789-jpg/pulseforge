@@ -11,8 +11,7 @@ export const PLAYER = {
   accel: 2400,
   friction: 6.5,
   maxHp: 100,
-  fireRate: 9,          // shots per second at weapon level 1
-  bulletSpeed: 620,
+  bulletSpeed: 620,     // fire rate lives in WEAPONS below (per weapon level)
   bulletDamage: 1,
   dashTime: 0.16,
   dashSpeed: 980,
@@ -43,6 +42,10 @@ export const COMBO = {
   grazeRadius: 34,
 };
 
+// Tactical roles: chaser pressures, dart snakes in fast, weaver orbits wide,
+// shooter keeps range and leads its shots, splitter divides on death, lancer
+// telegraphs then dashes, tank anchors slowly, boss runs three phases
+// (denser radial fire at 66%/33% HP, summoning chasers and darts from phase 2).
 export const ENEMIES = {
   chaser:  { hp: 3,  speed: 108, radius: 13, score: 100, damage: 12, color: '#ff4d6d', sides: 3 },
   dart:    { hp: 2,  speed: 196, radius: 10, score: 150, damage: 10, color: '#ffb84d', sides: 4 },
@@ -82,6 +85,8 @@ export const PICKUPS = {
   magnetTime: 8,
 };
 
+// Color discipline: cyan is the player and player fire, pink-red is enemy
+// danger, gold is reward and combo, orange is forge heat.
 export const COLORS = {
   bg: '#070818',
   grid: 'rgba(90,100,220,0.16)',
