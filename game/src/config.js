@@ -1,4 +1,5 @@
 // PULSEFORGE tuning: arena, player, weapons, enemies, waves and scoring.
+// Systems: 9 enemy types + elites, 6 pickups, OVERCLOCK builds, 3-phase boss, graze scoring.
 // All distances are canvas pixels (960x640), all times are seconds.
 
 export const W = 960;
@@ -38,6 +39,7 @@ export const COMBO = {
   perKill: 1,           // chain points per kill
   steps: [0, 4, 9, 15, 22, 30, 40, 52], // chain needed for x1..x8
   grazePoints: 25,      // near-miss on an enemy bullet
+  dashGrazePoints: 50,  // near-miss while dashing through fire
   grazeRadius: 34,
 };
 
@@ -45,8 +47,9 @@ export const ENEMIES = {
   chaser:  { hp: 3,  speed: 108, radius: 13, score: 100, damage: 12, color: '#ff4d6d', sides: 3 },
   dart:    { hp: 2,  speed: 196, radius: 10, score: 150, damage: 10, color: '#ffb84d', sides: 4 },
   weaver:  { hp: 4,  speed: 128, radius: 12, score: 200, damage: 12, color: '#c44dff', sides: 5 },
-  shooter: { hp: 5,  speed: 82,  radius: 14, score: 300, damage: 12, color: '#4dd2ff', sides: 6 },
+  shooter: { hp: 5,  speed: 82,  radius: 14, score: 300, damage: 12, color: '#ff5da2', sides: 6 },
   splitter:{ hp: 6,  speed: 92,  radius: 16, score: 250, damage: 14, color: '#7dff4d', sides: 4 },
+  lancer:  { hp: 5,  speed: 120, radius: 12, score: 350, damage: 16, color: '#ffe14d', sides: 3 },
   mini:    { hp: 1,  speed: 168, radius: 8,  score: 60,  damage: 8,  color: '#b6ff7a', sides: 3 },
   tank:    { hp: 26, speed: 52,  radius: 24, score: 600, damage: 22, color: '#ff784d', sides: 8 },
   boss:    { hp: 340, speed: 46, radius: 44, score: 5000, damage: 26, color: '#ff2e88', sides: 9 },
@@ -60,9 +63,12 @@ export const WAVE = {
   maxAlive: 26,
   bossEvery: 5,
   clearBonus: 500,
-  costs: { chaser: 1, dart: 1.4, weaver: 1.8, shooter: 2.4, splitter: 2.2, tank: 5 },
-  unlock: { chaser: 1, dart: 2, weaver: 3, splitter: 4, shooter: 5, tank: 7 },
+  costs: { chaser: 1, dart: 1.4, weaver: 1.8, shooter: 2.4, splitter: 2.2, lancer: 2.0, tank: 5 },
+  unlock: { chaser: 1, dart: 2, weaver: 3, splitter: 4, lancer: 4, shooter: 5, tank: 7 },
 };
+
+// Elite variants: rarer, tougher, crowned, always drop a pickup.
+export const ELITE = { chance: 0.07, fromWave: 3, hpMul: 3, scoreMul: 4, scale: 1.28 };
 
 export const PICKUPS = {
   dropChance: 0.16,
