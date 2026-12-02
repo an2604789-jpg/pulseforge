@@ -90,6 +90,7 @@ export function usePilotSkill() {
   const pilot = getPilot(G.pilotId);
   const tier = G.runStats?.skillTier ?? 0;
   const dmgMul = G.runStats?.damageMul ?? 1;
+  G.trainSkill = true;
   G.player.skillCdMax = pilot.skillCd * (G.runStats?.skillCdMul ?? 1);
   G.player.skillCd = G.player.skillCdMax;
 

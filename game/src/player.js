@@ -45,6 +45,7 @@ export function updatePlayer(dt) {
       const dy = mx !== 0 || my !== 0 ? my / len : Math.sin(G.player.angle);
       G.player.vx = dx * PLAYER.dashSpeed;
       G.player.vy = dy * PLAYER.dashSpeed;
+      G.trainDashed = true;
       G.audio.dash();
       burst(G.player.x, G.player.y, getPilot(G.pilotId).color, 8, 120, 0.3, 2);
     }

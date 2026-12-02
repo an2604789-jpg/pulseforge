@@ -6,6 +6,7 @@ import { spawnEnemy, updateEnemy } from './enemies.js';
 import { updatePlayer } from './player.js';
 import { burst, ring, scorch, capEffects } from './effects.js';
 import { updateHazards, damageBarrel } from './hazards.js';
+import { updateTraining } from './training.js';
 
 function pointToSegDist2(px, py, x1, y1, x2, y2) {
   const vx = x2 - x1, vy = y2 - y1;
@@ -24,37 +25,38 @@ export function update(dt) {
   if (G.gateT > 0) G.gateT = Math.max(0, G.gateT - dt);
   G.audio.intensity = clamp(0.15 + G.wave * 0.06 + (G.bossRef ? 0.35 : 0) + G.enemies.length * 0.012, 0, 1);
 
-  // The combo clock pauses while drafting or during the wave banner,
-  // so reading overclock cards never breaks a chain by itself.
   if (G.comboTimer > 0 && G.waveState !== 'choice' && G.waveState !== 'banner') {
     G.comboTimer -= dt;
     if (G.comboTimer <= 0) G.combo = 0;
   }
 
-  if (G.waveState === 'banner') {
-    G.bannerTimer -= dt;
-    if (G.bannerTimer <= 0) G.waveState = 'spawning';
-  } else if (G.waveState === 'spawning') {
-    G.spawnTimer -= dt;
-    if (G.spawnTimer <= 0 && G.spawnQueue.length > 0 && G.enemies.length < WAVE.maxAlive) {
-      spawnEnemy(G.spawnQueue.shift());
-      G.spawnTimer = WAVE.spawnInterval * rand(0.6, 1.2);
+  if (G.mode !== 'training') {
+    if (G.waveState === 'banner') {
+      G.bannerTimer -= dt;
+      if (G.bannerTimer <= 0) G.waveState = 'spawning';
+    } else if (G.waveState === 'spawning') {
+      G.spawnTimer -= dt;
+      if (G.spawnTimer <= 0 && G.spawnQueue.length > 0 && G.enemies.length < WAVE.maxAlive) {
+        spawnEnemy(G.spawnQueue.shift());
+        G.spawnTimer = WAVE.spawnInterval * rand(0.6, 1.2);
+      }
+      if (G.spawnQueue.length === 0) G.waveState = 'fighting';
+    } else if (G.waveState === 'fighting' && G.enemies.length === 0) {
+      addScore(WAVE.clearBonus + G.wave * 50, W / 2, H / 2 - 40);
+      flash('WAVE CLEAR');
+      G.audio.waveClear();
+      offerOverclock();
+    } else if (G.waveState === 'choice') {
+      G.choiceT += dt;
+      if (G.autopilot && G.choiceT > 0.8) chooseOverclock(0);
     }
-    if (G.spawnQueue.length === 0) G.waveState = 'fighting';
-  } else if (G.waveState === 'fighting' && G.enemies.length === 0) {
-    addScore(WAVE.clearBonus + G.wave * 50, W / 2, H / 2 - 40);
-    flash('WAVE CLEAR');
-    G.audio.waveClear();
-    offerOverclock();
-  } else if (G.waveState === 'choice') {
-    G.choiceT += dt;
-    if (G.autopilot && G.choiceT > 0.8) chooseOverclock(0);
   }
 
   updatePlayer(dt);
   updateHazards(dt);
   for (const e of G.enemies) if (!e.dead) updateEnemy(e, dt);
   G.enemies = G.enemies.filter((e) => !e.dead);
+  if (G.mode === 'training') updateTraining(dt);
 
   const scale = waveScaling(G.wave);
   for (const s of G.slams) {

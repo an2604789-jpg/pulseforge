@@ -4,7 +4,7 @@ import { G } from './state.js';
 import { drawFoundryArena, drawArenaHazards, drawTelegraphsAndBeams, drawCombatEffects, drawSectorTransition } from './arena-fx.js';
 import { drawPlayerShip, drawEnemies, drawProjectilesAndPickups } from './sprites.js';
 import { drawBattleHUD } from './hud.js';
-import { drawOverclockOverlay, drawTitleScreen, drawGameOverScreen } from './hud-screens.js';
+import { drawOverclockOverlay, drawTitleScreen, drawGameOverScreen, drawVictoryScreen } from './hud-screens.js';
 
 export function drawWorld(time) {
   const ctx = G.ctx;
@@ -41,6 +41,11 @@ export function render(time) {
 
   if (G.state === 'gameover') {
     drawGameOverScreen(ctx, time);
+    return;
+  }
+
+  if (G.state === 'victory') {
+    drawVictoryScreen(ctx, time);
     return;
   }
 

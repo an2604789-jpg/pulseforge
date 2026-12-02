@@ -12,6 +12,7 @@ Pick one of three Forge Mechs (**SPARK**, **ANVIL**, or **EMBER**), each with a 
 
 ## Systems
 
+- 3 Game Modes (`run.js` / `training.js`): **CAMPAIGN (10 WAVES)** with `VICTORY!` clear rank & seamless `[C]` Continue Endless, **ENDLESS** high-score chase, and 4-step zero-death **TRAINING** drills
 - 3 playable Forge Mechs (`pilots.js`): **SPARK** (Arc Surge chain lightning), **ANVIL** (Slag Nova shockwave), **EMBER** (Forge Beam rail)
 - 3 baked Comic-Foundry Sectors (`config.js` / `arena-fx.js`): **SMELTING DECK**, **ARC REACTOR BAY**, and **WARDEN CRUCIBLE** with diagonal blast-shutter map transition animations (`drawSectorTransition`) and battle scorch decals
 - 9 handcrafted 2.5D forge enemies (`SLAG IMP`, `SPARK WASP`, `CHAIN VIPER`, `RIVET TURRET`, `ORE SPLITTER`, `ANVIL LANCER`, `ORE SHARD`, `BOILER COLOSSUS`, `THE WARDEN`) + crowned elites

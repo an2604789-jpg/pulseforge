@@ -1,10 +1,11 @@
 // Comic-Industrial active-play HUD: chamfered steel strips, sector telemetry,
 // segmented armored hull & boss bars, build tags, and callouts.
-import { W, H, COMBO, ENEMIES, COLORS, SECTORS, waveScaling, sectorForWave } from './config.js';
+import { W, H, COMBO, ENEMIES, COLORS, SECTORS, CAMPAIGN_WAVES, waveScaling, sectorForWave } from './config.js';
 import { G, clamp, comboMultiplier } from './state.js';
 import { getPilot } from './pilots.js';
 import { drawComicPanel } from './arena-fx.js';
 import { drawMechIcon } from './sprites.js';
+import { TRAIN_STEPS } from './training.js';
 
 const INK = '#08050d';
 const F_DISP = (n) => `900 ${n}px Impact,'Arial Black',system-ui,sans-serif`;
@@ -62,8 +63,14 @@ export function drawBattleHUD(ctx, time) {
   ctx.font = F_DISP(28); drawShadowText(ctx, String(G.score).padStart(6, '0'), 18, 47, '#ffffff');
 
   ctx.textAlign = 'center'; ctx.fillStyle = sec.accent; ctx.font = F_BOLD(11);
-  ctx.fillText(`${sec.code}  ·  ${sec.name}`, W * 0.5, 17);
-  ctx.font = F_DISP(26); drawShadowText(ctx, `WAVE ${G.wave}  ·  TIER ${toRoman(scale.tier)}`, W * 0.5, 47, '#ffffff');
+  ctx.fillText(G.mode === 'training' ? 'TRAINING RANGE  ·  GUIDED DRILL' : `${sec.code}  ·  ${sec.name}`, W * 0.5, 17);
+  ctx.font = F_DISP(26);
+  const waveTitle = G.mode === 'training'
+    ? (G.trainDone ? 'TRAINING COMPLETE' : `DRILL ${G.trainStep + 1} / ${TRAIN_STEPS.length}`)
+    : G.mode === 'campaign'
+      ? `WAVE ${G.wave}/${CAMPAIGN_WAVES}  ·  TIER ${toRoman(scale.tier)}`
+      : `WAVE ${G.wave}  ·  ENDLESS`;
+  drawShadowText(ctx, waveTitle, W * 0.5, 47, '#ffffff');
 
   ctx.textAlign = 'right'; ctx.fillStyle = '#b4bedf'; ctx.font = F_BOLD(11); ctx.fillText('HI-SCORE', W - 18, 17);
   ctx.font = F_DISP(28); drawShadowText(ctx, String(Math.max(G.hiScore, G.score)).padStart(6, '0'), W - 18, 47, COLORS.gold);
@@ -130,6 +137,30 @@ export function drawBattleHUD(ctx, time) {
     ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.font = F_DISP(36);
     ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.strokeText(G.banner, W * 0.5, H * 0.5 - 30);
     ctx.fillStyle = '#ffffff'; ctx.fillText(G.banner, W * 0.5, H * 0.5 - 30); ctx.restore();
+  }
+
+  if (G.mode === 'training') {
+    const step = TRAIN_STEPS[Math.min(G.trainStep, TRAIN_STEPS.length - 1)];
+    const col = G.trainDone ? '#7dffb0' : COLORS.gold;
+    drawComicPanel(ctx, W * 0.5 - 265, 62, 530, 56, 8, '#140f1e', col, 4);
+    ctx.textAlign = 'center';
+    for (let i = 0; i < TRAIN_STEPS.length; i++) {
+      const sx = W * 0.5 - 150 + i * 100;
+      const done = i < G.trainStep || G.trainDone;
+      const cur = !G.trainDone && i === G.trainStep;
+      ctx.fillStyle = done ? '#7dffb0' : cur ? COLORS.gold : 'rgba(255,255,255,0.22)';
+      ctx.fillRect(sx - 36, 69, 72, 4);
+    }
+    ctx.fillStyle = col; ctx.font = F_BOLD(13);
+    ctx.fillText(G.trainDone ? 'ALL 4 DRILLS CLEARED! PRESS [ENTER] FOR CAMPAIGN' : `STEP ${G.trainStep + 1}/4  ·  ${step.tag}`, W * 0.5, 92);
+    ctx.fillStyle = '#e5ecff'; ctx.font = 'bold 12px system-ui,sans-serif';
+    ctx.fillText(G.trainDone ? 'Or press [R] to practice again' : step.hint, W * 0.5, 110);
+  } else if (G.wave === 1 && G.elapsed < 7.5 && G.waveState !== 'choice' && G.state === 'playing') {
+    ctx.save(); ctx.globalAlpha = clamp((7.5 - G.elapsed) / 1.5, 0, 1) * 0.9;
+    drawComicPanel(ctx, W * 0.5 - 236, H - 70, 472, 22, 5, '#140f1e', '#5df2ff', 2);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e5ecff'; ctx.font = F_BOLD(10.5);
+    ctx.fillText('WASD MOVE · CLICK FIRE · SPACE DASH · Q SKILL · E BOMB', W * 0.5, H - 55);
+    ctx.restore();
   }
 
   if (G.flashTimer > 0 && G.flashText && G.waveState !== 'choice') {

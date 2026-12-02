@@ -1,5 +1,5 @@
 // Combat rules: overclock drafts, pickups, weapons, damage and respawn.
-import { PLAYER, WEAPONS, COMBO, ENEMIES, ELITE, PICKUPS, COLORS } from './config.js';
+import { PLAYER, WEAPONS, COMBO, ENEMIES, ELITE, PICKUPS, COLORS, CAMPAIGN_WAVES } from './config.js';
 import { G, rand, randInt, rng, dist2, comboMultiplier, addScore, flash, newPlayer } from './state.js';
 import { burst, ring, explodeEnemy } from './effects.js';
 import { spawnEnemy } from './enemies.js';
@@ -156,7 +156,18 @@ export function damageEnemy(e, dmg, knockback = true) {
       G.bossRef = null;
       G.player.bombs = Math.min(PLAYER.maxBombs, G.player.bombs + 1);
       for (let i = 0; i < 3; i++) dropPickup(e.x + rand(-30, 30), e.y + rand(-30, 30), true);
-      flash('WARDEN DOWN');
+      if (G.mode === 'campaign' && G.wave >= CAMPAIGN_WAVES) {
+        if (!G.autopilot && G.score > G.hiScore) {
+          G.hiScore = G.score;
+          try { localStorage.setItem('pulseforge-hiscore', String(G.hiScore)); } catch { /* storage unavailable */ }
+        }
+        G.enemies = []; G.ebullets = [];
+        G.state = 'victory';
+        G.audio.waveClear(); G.audio.powerUp();
+        flash('FORGE CONQUERED!');
+      } else {
+        flash('WARDEN DOWN');
+      }
     } else {
       dropPickup(e.x, e.y, e.elite);
     }
@@ -179,6 +190,7 @@ export function hurtPlayer(dmg, causeLabel = 'ENEMY FIRE', srcX = G.player.x, sr
     return;
   }
   G.player.hp -= dmg;
+  if (G.mode === 'training' && G.player.hp < 30) G.player.hp = 30;
   G.player.invuln = PLAYER.invulnAfterHit;
   G.combo = Math.floor(G.combo / 2);
   G.shake = Math.min(16, G.shake + 6);

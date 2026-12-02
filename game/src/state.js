@@ -17,6 +17,8 @@ export const G = {
   player: null, bullets: [], ebullets: [], enemies: [], particles: [], pickups: [], texts: [], rings: [], stars: [], arcs: [],
   barrels: [], vents: [], beams: [], slams: [], decals: [],
   sectorId: 'smelt', prevSectorId: 'smelt', gateT: 0, gateMax: 0.72,
+  mode: 'campaign', trainStep: 0, trainDone: false, trainWait: 0, trainStepT: 0,
+  trainMoved: false, trainDashed: false, trainSkill: false, trainBoom: false,
   score: 0, hiScore: 0, wave: 0, lives: 3, combo: 0, comboTimer: 0, peakMult: 1, kills: 0, shotsFired: 0, shotsHit: 0, grazes: 0,
   spawnQueue: [], spawnTimer: 0, waveState: 'banner', banner: '', bannerTimer: 0, shake: 0, hitStop: 0, elapsed: 0,
   bossRef: null, flashText: '', flashTimer: 0, autopilot: false, grazeChargeCount: 0,

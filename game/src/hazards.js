@@ -44,6 +44,7 @@ export function damageBarrel(barrel, dmg) {
   if (barrel.hp > 0) return;
 
   barrel.dead = true;
+  G.trainBoom = true;
   const blastR = 175;
   const blastR2 = blastR * blastR;
   const enemyDmg = 18 * (G.runStats?.damageMul ?? 1);

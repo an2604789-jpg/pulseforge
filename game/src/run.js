@@ -1,11 +1,24 @@
-// Run lifecycle: reset, start/pause transitions.
+// Run lifecycle: mode selection, reset, victory continuation, and pause transitions.
+import { MODE_ORDER } from './config.js';
 import { G, SHOT, SEED, resetRng, makeStars, newPlayer } from './state.js';
 import { getPilot } from './pilots.js';
 import { nextWave } from './waves.js';
+import { initTraining } from './training.js';
+
+export function selectMode(mode) {
+  if (!MODE_ORDER.includes(mode)) return;
+  G.mode = mode;
+  G.audio?.uiClick?.();
+}
+
+export function cycleMode() {
+  const idx = MODE_ORDER.indexOf(G.mode);
+  selectMode(MODE_ORDER[(idx + 1) % MODE_ORDER.length]);
+}
 
 export function resetGame() {
   const pilot = getPilot(G.pilotId);
-  G.autopilot = false; // screenshot staging re-enables it after reset
+  G.autopilot = false;
   resetRng(SHOT ? SEED + Math.floor(G.elapsed ?? 0) : (Math.random() * 2 ** 31) | 0);
   G.runStats = {
     damageMul: pilot.damageMul, speedMul: pilot.speedMul, dashCdMul: pilot.dashCdMul,
@@ -26,7 +39,8 @@ export function resetGame() {
   G.shake = 0; G.hitStop = 0; G.elapsed = 0; G.bossRef = null; G.deathCause = null;
   G.flashText = ''; G.flashTimer = 0;
   makeStars();
-  nextWave();
+  if (G.mode === 'training') initTraining();
+  else nextWave();
 }
 
 export function instantRestart() {
@@ -37,8 +51,19 @@ export function instantRestart() {
   G.audio.startMusic();
 }
 
+export function continueEndless() {
+  if (G.state !== 'victory') return;
+  G.mode = 'endless';
+  G.state = 'playing';
+  G.audio.uiClick();
+  nextWave();
+}
+
 export function onPrimaryAction() {
-  if (G.state === 'title' || G.state === 'gameover') {
+  if (G.state === 'playing' && G.mode === 'training' && G.trainDone) {
+    G.mode = 'campaign';
+    instantRestart();
+  } else if (G.state === 'title' || G.state === 'gameover' || G.state === 'victory') {
     instantRestart();
   } else if (G.state === 'paused') {
     G.state = 'playing';

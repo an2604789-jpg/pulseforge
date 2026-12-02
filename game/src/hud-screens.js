@@ -1,6 +1,6 @@
 // Comic-Industrial modal screens: slanted Overclock blueprint cards, Mech Hangar Title,
 // and Forensic Game Over dossier (aligned strictly with main.js hitboxes).
-import { W, H, COLORS, ARENA, waveScaling } from './config.js';
+import { W, H, COLORS, ARENA, MODE_ORDER, CAMPAIGN_WAVES, waveScaling } from './config.js';
 import { G } from './state.js';
 import { PILOTS, PILOT_ORDER, getPilot } from './pilots.js';
 import { traceAnvilSilhouette, drawForgeEmblem, drawFrameCorners, drawComicPanel, stampGlow, drawDeathReticle } from './arena-fx.js';
@@ -124,45 +124,61 @@ export function drawTitleScreen(ctx, time) {
   ctx.fillStyle = seam; ctx.fillRect(left, 196, wA + wB, 6);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#e0e6ff'; ctx.font = 'bold 16px system-ui,sans-serif';
-  ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W * 0.5, 228);
-  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(12);
-  ctx.fillText('3 FORGE SECTORS · 3 MECHS · COMBO x8 · OVERCLOCK · WARDEN EVERY 5TH WAVE', W * 0.5, 262);
+  ctx.fillStyle = '#e0e6ff'; ctx.font = 'bold 15px system-ui,sans-serif';
+  ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W * 0.5, 224);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(11.5);
+  ctx.fillText('3 SECTORS · 3 MECHS · 10-WAVE CAMPAIGN · ENDLESS · GUIDED TRAINING', W * 0.5, 250);
 
   PILOT_ORDER.forEach((pid, i) => {
     const p = PILOTS[pid], active = G.pilotId === pid;
-    const cw = 216, ch = 120, x = W * 0.5 + (i - 1) * 232 - 108, y = 286;
+    const cw = 216, ch = 110, x = W * 0.5 + (i - 1) * 232 - 108, y = 266;
     drawComicPanel(ctx, x, y, cw, ch, 10, active ? '#211936' : '#130f20', active ? p.color : '#5a5f88', active ? 6 : 4);
     ctx.fillStyle = p.color; ctx.fillRect(x + 10, y + 2, cw - 20, 4.5);
     ctx.fillStyle = '#0c0814'; ctx.strokeStyle = p.color; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.arc(x + 32, y + 37, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    drawMechIcon(ctx, pid, x + 32, y + 37, 0.92, -Math.PI * 0.25);
+    ctx.beginPath(); ctx.arc(x + 32, y + 35, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    drawMechIcon(ctx, pid, x + 32, y + 35, 0.88, -Math.PI * 0.25);
 
-    ctx.textAlign = 'left'; ctx.fillStyle = p.color; ctx.font = F_DISP(16); ctx.fillText(`[${i + 1}] ${p.name}`, x + 58, y + 34);
-    ctx.fillStyle = '#c4cce8'; ctx.font = F_BOLD(9.5); ctx.fillText(p.role, x + 58, y + 49);
-    ctx.fillStyle = '#eef2ff'; ctx.font = 'bold 12px system-ui,sans-serif'; ctx.fillText(PILOT_TAG[pid] ?? '', x + 14, y + 79);
-    ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(11); ctx.fillText(`[Q] ${p.skillName}`, x + 14, y + 99);
+    ctx.textAlign = 'left'; ctx.fillStyle = p.color; ctx.font = F_DISP(16); ctx.fillText(`[${i + 1}] ${p.name}`, x + 58, y + 32);
+    ctx.fillStyle = '#c4cce8'; ctx.font = F_BOLD(9.5); ctx.fillText(p.role, x + 58, y + 47);
+    ctx.fillStyle = '#eef2ff'; ctx.font = 'bold 12px system-ui,sans-serif'; ctx.fillText(PILOT_TAG[pid] ?? '', x + 14, y + 73);
+    ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(11); ctx.fillText(`[Q] ${p.skillName}`, x + 14, y + 93);
     if (active) {
-      ctx.fillStyle = p.color; ctx.fillRect(x + cw - 58, y + 96, 48, 16);
-      ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = F_BOLD(9.5); ctx.fillText('ACTIVE', x + cw - 34, y + 108);
+      ctx.fillStyle = p.color; ctx.fillRect(x + cw - 58, y + 88, 48, 16);
+      ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = F_BOLD(9.5); ctx.fillText('ACTIVE', x + cw - 34, y + 100);
     }
   });
 
+  // 3 Mode Selector Pills aligned strictly with main.js (y=388..420)
+  const MODE_META = {
+    campaign: ['CAMPAIGN · 10 WAVES', COLORS.gold],
+    endless: ['ENDLESS · HI-SCORE', '#5df2ff'],
+    training: ['TRAINING · 4 DRILLS', '#7dffb0'],
+  };
+  MODE_ORDER.forEach((mid, i) => {
+    const [label, col] = MODE_META[mid], active = G.mode === mid;
+    const x = W * 0.5 + (i - 1) * 232 - 108, y = 388;
+    drawComicPanel(ctx, x, y, 216, 32, 7, active ? '#251c3c' : '#120e1e', active ? col : '#4f5578', active ? 4 : 2);
+    ctx.textAlign = 'center'; ctx.fillStyle = active ? col : '#b4bedf'; ctx.font = F_BOLD(11.5);
+    ctx.fillText(active ? `▸ ${label}` : label, x + 108, y + 20);
+  });
+
   ctx.textAlign = 'center';
-  const keys = [['WASD', 'move'], ['MOUSE', 'aim/fire'], ['SPACE', 'dash'], ['Q', 'skill'], ['E', 'bomb'], ['1·2·3', 'mech']];
+  const keys = [['WASD', 'move'], ['MOUSE', 'aim/fire'], ['SPACE', 'dash'], ['Q', 'skill'], ['E', 'bomb'], ['TAB', 'mode']];
   ctx.font = F_BOLD(11);
   const widths = keys.map(([k]) => ctx.measureText(k).width + 18);
   let kx = W * 0.5 - (widths.reduce((a, b) => a + b, 0) + (keys.length - 1) * 38) * 0.5;
   keys.forEach(([k, hint], idx) => {
-    drawComicPanel(ctx, kx, 434, widths[idx], 26, 5, '#19142b', '#8b93c9', 2.5);
-    ctx.fillStyle = '#ffffff'; ctx.fillText(k, kx + widths[idx] * 0.5, 451);
-    ctx.fillStyle = '#b4bedf'; ctx.font = 'bold 11px system-ui,sans-serif'; ctx.fillText(hint, kx + widths[idx] * 0.5, 475);
+    drawComicPanel(ctx, kx, 438, widths[idx], 26, 5, '#19142b', '#8b93c9', 2.5);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(k, kx + widths[idx] * 0.5, 455);
+    ctx.fillStyle = '#b4bedf'; ctx.font = 'bold 11px system-ui,sans-serif'; ctx.fillText(hint, kx + widths[idx] * 0.5, 478);
     ctx.font = F_BOLD(11); kx += widths[idx] + 38;
   });
 
   ctx.save(); ctx.globalAlpha = 0.88 + 0.12 * Math.sin(time * 3.2);
-  drawComicPanel(ctx, W * 0.5 - 194, 500, 388, 42, 10, '#2a1b10', COLORS.gold, 5);
-  ctx.fillStyle = COLORS.gold; ctx.font = F_DISP(22); ctx.fillText('PRESS ENTER OR CLICK TO START', W * 0.5, 529);
+  drawComicPanel(ctx, W * 0.5 - 194, 498, 388, 42, 10, '#2a1b10', COLORS.gold, 5);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(18);
+  const ctaTxt = G.mode === 'training' ? 'ENTER / CLICK TO START TRAINING' : G.mode === 'endless' ? 'ENTER / CLICK TO START ENDLESS' : 'ENTER / CLICK TO START CAMPAIGN';
+  ctx.fillText(ctaTxt, W * 0.5, 526);
   ctx.restore();
 
   ctx.fillStyle = '#c4cce8'; ctx.font = F_BOLD(13); ctx.fillText(`HI-SCORE  ${String(G.hiScore).padStart(6, '0')}`, W * 0.5, 578);
@@ -220,5 +236,53 @@ export function drawGameOverScreen(ctx, time) {
 
   drawComicPanel(ctx, cx - 178, py + 388, 356, 48, 10, '#2e1d0f', COLORS.gold, 5);
   ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(18); ctx.fillText('[R] / [ENTER]  INSTANT RETRY', cx, py + 419);
+  ctx.restore();
+}
+
+export function drawVictoryScreen(ctx, _time) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(7,5,14,0.68)'; ctx.fillRect(0, 0, W, H);
+  const pilot = getPilot(G.pilotId), cw = 524, ch = 480, cx = W * 0.5, px = cx - cw * 0.5, py = 80;
+
+  drawComicPanel(ctx, px, py, cw, ch, 16, '#140f22', COLORS.gold, 8);
+  ctx.fillStyle = COLORS.gold; ctx.fillRect(px + 16, py + 2, cw - 32, 6);
+
+  ctx.textBaseline = 'alphabetic'; ctx.font = F_BOLD(13);
+  const header = `PULSEFORGE  ·  ${pilot.name}  ·  CAMPAIGN CLEAR`, hw = ctx.measureText(header).width;
+  ctx.save(); ctx.translate(cx - hw * 0.5 - 22, py + 41); ctx.scale(0.17, 0.17);
+  ctx.fillStyle = COLORS.gold; traceAnvilSilhouette(ctx); ctx.fill(); ctx.restore();
+  ctx.textAlign = 'center'; ctx.fillStyle = COLORS.gold; ctx.fillText(header, cx + 12, py + 45);
+
+  ctx.font = F_DISP(56);
+  ctx.fillStyle = INK; ctx.fillText('VICTORY!', cx + 4, py + 118);
+  ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.strokeText('VICTORY!', cx, py + 114);
+  ctx.fillStyle = COLORS.gold; ctx.fillText('VICTORY!', cx, py + 114);
+
+  const rank = G.lives >= 2 && G.peakMult >= 5 ? 'S' : G.lives >= 1 ? 'A' : 'B';
+  drawComicPanel(ctx, px + 36, py + 132, 332, 86, 10, '#0d0916', '#56446b', 3);
+  ctx.fillStyle = '#b9c2e8'; ctx.font = F_BOLD(11); ctx.fillText('FINAL SCORE', px + 202, py + 152);
+  ctx.font = F_DISP(52);
+  ctx.fillStyle = INK; ctx.fillText(String(G.score).padStart(6, '0'), px + 205, py + 204);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(String(G.score).padStart(6, '0'), px + 202, py + 201);
+
+  drawComicPanel(ctx, px + 382, py + 132, 106, 86, 10, '#2a1d0f', COLORS.gold, 4);
+  ctx.fillStyle = '#ffe596'; ctx.font = F_BOLD(11); ctx.fillText('RANK', px + 435, py + 152);
+  ctx.font = F_DISP(54); ctx.fillStyle = COLORS.gold; ctx.fillText(rank, px + 435, py + 205);
+
+  drawComicPanel(ctx, px + 36, py + 240, cw - 72, 46, 8, '#102420', '#7dffb0', 4);
+  ctx.fillStyle = '#7dffb0'; ctx.font = F_BOLD(14);
+  ctx.fillText(`ALL ${CAMPAIGN_WAVES} WAVES & THE WARDEN CONQUERED!`, cx, py + 269);
+
+  ctx.fillStyle = '#e5ecff'; ctx.font = 'bold 15px system-ui,sans-serif';
+  ctx.fillText(`KILLS ${G.kills}  ·  GRAZES ${G.grazes}  ·  PEAK x${G.peakMult}  ·  LIVES ${Math.max(0, G.lives)}`, cx, py + 324);
+
+  const tags = formatBuildTags();
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(11.5);
+  ctx.fillText(tags.length > 0 ? `BUILD: ${tags.join(' · ')}` : 'PURE SKILL CLEAR', cx, py + 354);
+
+  drawComicPanel(ctx, px + 28, py + 388, 224, 48, 9, '#0d2230', '#5df2ff', 5);
+  ctx.fillStyle = '#5df2ff'; ctx.font = F_BOLD(14); ctx.fillText('[C] CONTINUE ENDLESS', px + 140, py + 418);
+  drawComicPanel(ctx, px + 272, py + 388, 224, 48, 9, '#2e1d0f', COLORS.gold, 5);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(14); ctx.fillText('[R] PLAY AGAIN', px + 384, py + 418);
   ctx.restore();
 }
