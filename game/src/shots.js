@@ -13,6 +13,12 @@ export function stageShot(kind) {
   G.autopilot = true;
   if (kind === 'title') {
     initTitleDemo(); // the same attract skirmish a real player sees
+    for (const [x, y] of [[120, 300], [840, 300], [160, 470], [800, 470]]) {
+      const e = spawnEnemy('shooter');
+      e.x = x; e.y = y; e.spawnT = 0; e.fireCd = 0;
+    }
+    for (let i = 0; i < 24; i++) update(1 / 60);
+    G.texts = []; G.score = 0; G.combo = 0; G.comboTimer = 0; G.state = 'title';
     G.hiScore = 68930;
     return;
   }
@@ -24,7 +30,7 @@ export function stageShot(kind) {
     G.runStats.damageMul = 1.56; G.runStats.pierce = 1; G.runStats.trailBlaze = true;
     G.player.x = W / 2; G.player.y = H * 0.62;
     G.player.weapon = 5; G.player.hp = 82; G.player.bombs = 3; G.lives = 2;
-    const ringTypes = ['chaser', 'dart', 'weaver', 'shooter', 'splitter', 'chaser', 'lancer', 'dart', 'weaver', 'chaser', 'splitter', 'dart', 'shooter', 'chaser', 'weaver', 'lancer', 'dart', 'chaser'];
+    const ringTypes = ['chaser', 'dart', 'weaver', 'shooter', 'splitter', 'shooter', 'lancer', 'dart', 'weaver', 'chaser', 'splitter', 'shooter', 'dart', 'chaser', 'weaver', 'lancer', 'shooter', 'chaser'];
     ringTypes.forEach((type, i) => {
       const e = spawnEnemy(type);
       const a = (i / ringTypes.length) * Math.PI * 2;
@@ -72,7 +78,7 @@ export function stageShot(kind) {
     return;
   }
   // Pre-roll the live simulation so the first frame is already mid-action.
-  const preRoll = kind === 'boss' ? 110 : 90;
+  const preRoll = kind === 'boss' ? 110 : 120;
   for (let i = 0; i < preRoll; i++) update(1 / 60);
   if (kind === 'play') {
     G.combo = 54; G.comboTimer = 2.6;
@@ -97,29 +103,34 @@ export function stageShot(kind) {
       update(1 / 60);
       update(1 / 60);
     }
-    const seen = new Set();
-    G.texts = G.texts.filter((tx) => {
-      if (dist2(tx.x, tx.y, 300, 300) <= 60 * 60) return false;
-      const key = tx.str;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const keptTexts = [];
+    const orderedTexts = [...G.texts].sort((a, b) => (a.str === 'DASH GRAZE' ? -1 : b.str === 'DASH GRAZE' ? 1 : 0));
+    for (const tx of orderedTexts) {
+      if (dist2(tx.x, tx.y, 300, 300) <= 60 * 60) continue;
+      if (tx.str.startsWith('+') && G.pickups.some((p) => dist2(tx.x, tx.y, p.x, p.y) < 36 * 36)) continue;
+      if (keptTexts.some((k) => dist2(tx.x, tx.y, k.x, k.y) < 68 * 68)) continue;
+      keptTexts.push(tx);
+    }
+    G.texts = keptTexts;
+    for (const e of G.enemies) {
+      if (dist2(e.x, e.y, G.player.x, G.player.y - 44) < 82 * 82) e.x += e.x < G.player.x ? -96 : 96;
+    }
   }
   if (kind === 'boss') {
     G.player.x = W / 2; G.player.y = 470; G.player.vx = 0; G.player.vy = 0; G.player.shield = true;
     // Two more real volleys so the barrage reads at full density.
-    if (G.bossRef) { G.bossRef.fireCd = 0; for (let i = 0; i < 36; i++) update(1 / 60); G.bossRef.fireCd = 0; for (let i = 0; i < 14; i++) update(1 / 60); }
+    if (G.bossRef) { G.bossRef.x = W / 2; G.bossRef.y = 195; G.bossRef.fireCd = 0; for (let i = 0; i < 36; i++) update(1 / 60); G.bossRef.x = W / 2; G.bossRef.y = 195; G.bossRef.fireCd = 0; for (let i = 0; i < 14; i++) update(1 / 60); }
     G.player.x = W / 2; G.player.y = 470; G.player.vx = 0; G.player.vy = 0;
     G.player.dead = false; G.player.hp = 60; G.player.invuln = 0; G.player.shield = true;
     G.flashTimer = 0;
     if (G.bossRef) { // mid-fight frame: centered boss at half health, no white flash
       G.bossRef.x = W / 2; G.bossRef.y = 195;
       G.bossRef.hp = Math.round(G.bossRef.maxHp * 0.55);
+      G.bossRef.phase = 1;
       G.bossRef.flash = 0;
       G.bossRef.fireCd = 2; // hold fire so the captured frame stays as staged
     }
-    G.ebullets = G.ebullets.filter((b) => dist2(b.x, b.y, G.player.x, G.player.y) > 150 * 150);
+    G.ebullets = G.ebullets.filter((b) => dist2(b.x, b.y, G.player.x, G.player.y) > 82 * 82);
     G.texts = G.texts.filter((tx) => dist2(tx.x, tx.y, G.player.x, G.player.y) > 95 * 95);
   }
   if (kind === 'play' || kind === 'boss') { // one spawn telegraph, away from elites
@@ -145,7 +156,7 @@ export function initTitleDemo() {
     e.y = clamp(H / 2 + Math.sin(a) * 220, 110, H - 80);
     e.spawnT = 0;
   });
-  for (let i = 0; i < 50; i++) update(1 / 60);
+  for (let i = 0; i < 130; i++) update(1 / 60);
   G.score = 0; G.combo = 0; G.comboTimer = 0;
   G.state = 'title';
 }

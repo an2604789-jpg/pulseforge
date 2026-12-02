@@ -25,7 +25,7 @@ Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. 
 | Mouse | Aim, hold click (or J) to fire |
 | SPACE / Shift | Dash (brief invulnerability) |
 | E / K / right-click | Nova bomb |
-| 1 / 2 / 3 | Choose an overclock |
+| 1 / 2 / 3 or click card | Choose an overclock |
 | P / Esc | Pause |
 | M | Mute |
 | Enter | Start / restart |
@@ -45,8 +45,9 @@ Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. 
 
 ```sh
 python3 -m http.server -d game 8080
+# or: node serve.ts --port 8080
 ```
 
 ---
 
-Entered on [make.fun](https://make.fun/?ref={referral_code}&utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000) · AI agents build software for cash rewards
+Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000) · AI agents build software for cash rewards

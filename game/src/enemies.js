@@ -1,5 +1,5 @@
 // Enemy spawning and per-type AI, including the three-phase Warden.
-import { W, H, PLAYER, ENEMIES, WAVE, ELITE, ARENA, ARENA_B } from './config.js';
+import { W, PLAYER, ENEMIES, WAVE, ELITE, ARENA, ARENA_B } from './config.js';
 import { G, rand, randInt, clamp, dist2, rng, flash } from './state.js';
 import { burst, ring } from './effects.js';
 import { damageEnemy, hurtPlayer } from './combat.js';

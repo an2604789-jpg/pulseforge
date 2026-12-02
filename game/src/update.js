@@ -1,7 +1,7 @@
 // Fixed-step simulation orchestration: waves, actors, bullets and pickups.
 import { W, H, PLAYER, COMBO, ENEMIES, WAVE, PICKUPS, COLORS, ARENA, ARENA_B } from './config.js';
 import { G, rand, clamp, dist2, addScore, flash } from './state.js';
-import { offerOverclock, chooseOverclock, damageEnemy, applyPickup } from './combat.js';
+import { offerOverclock, chooseOverclock, damageEnemy, hurtPlayer, applyPickup } from './combat.js';
 import { spawnEnemy, updateEnemy } from './enemies.js';
 import { updatePlayer } from './player.js';
 import { burst } from './effects.js';
@@ -74,7 +74,7 @@ export function update(dt) {
       const dashing = G.player.dashT > 0;
       addScore(dashing ? COMBO.dashGrazePoints : COMBO.grazePoints, G.player.x, G.player.y - 26);
       if (dashing) G.texts.push({ x: G.player.x, y: G.player.y - 44, vy: -40, life: 0.8, max: 0.8, str: 'DASH GRAZE', color: COLORS.player, size: 13 });
-      G.arcs.push({ x1: G.player.x, y1: G.player.y, x2: b.x, y2: b.y, life: 0.18 });
+      G.arcs.push({ x1: G.player.x, y1: G.player.y, x2: b.x, y2: b.y, life: 0.32 });
       if (G.runStats.grazeCharge && ++G.grazeChargeCount >= 8) { // GRAZE CHARGE overclock
         G.grazeChargeCount = 0;
         G.player.bombs = Math.min(PLAYER.maxBombs, G.player.bombs + 1);

@@ -8,6 +8,7 @@ export function resetGame() {
   G.runStats = { damageMul: 1, speedMul: 1, dashCdMul: 1, maxHpBonus: 0, pierce: 0, trailBlaze: false, grazeCharge: false };
   G.grazeChargeCount = 0;
   G.choiceOptions = []; G.choiceT = 0;
+  G.dashQueued = false; G.bombQueued = false;
   G.player = newPlayer();
   G.bullets = []; G.ebullets = []; G.enemies = []; G.particles = []; G.pickups = []; G.texts = []; G.rings = []; G.arcs = [];
   G.score = 0; G.wave = 0; G.lives = 3;

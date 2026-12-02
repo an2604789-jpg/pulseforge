@@ -1,6 +1,6 @@
 // Combat rules: overclock drafts, pickups, weapons, damage and respawn.
 import { PLAYER, WEAPONS, COMBO, ENEMIES, ELITE, PICKUPS, COLORS } from './config.js';
-import { G, rand, rng, dist2, comboMultiplier, addScore, flash, newPlayer } from './state.js';
+import { G, rand, randInt, rng, dist2, comboMultiplier, addScore, flash, newPlayer } from './state.js';
 import { burst, ring, explodeEnemy } from './effects.js';
 import { spawnEnemy } from './enemies.js';
 import { nextWave } from './waves.js';
@@ -169,7 +169,7 @@ export function killPlayer() {
     G.state = 'gameover';
     G.audio.gameOver();
     G.audio.stopMusic();
-    if (G.score > G.hiScore) { G.hiScore = G.score; try { localStorage.setItem('pulseforge-hiscore', String(G.hiScore)); } catch { /* storage unavailable */ } }
+    if (G.state === 'playing' && G.score > G.hiScore) { G.hiScore = G.score; try { localStorage.setItem('pulseforge-hiscore', String(G.hiScore)); } catch { /* storage unavailable */ } }
   } else {
     G.player.dead = true;
     G.player.respawnT = 1.1;

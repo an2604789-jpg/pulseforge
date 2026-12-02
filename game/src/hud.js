@@ -1,5 +1,5 @@
 // HUD, overclock draft, title and game-over screens.
-import { W, H, PLAYER, COMBO, ENEMIES, COLORS, ARENA } from './config.js';
+import { W, H, COMBO, ENEMIES, COLORS, ARENA } from './config.js';
 import { G, clamp, comboMultiplier } from './state.js';
 import { drawWorld, anvilPath } from './render.js';
 
@@ -248,12 +248,12 @@ export function drawHUD(t) {
 export function drawTitle(t) {
   // Real attract mode: the live simulation runs dimmed behind the wordmark.
   drawWorld(t);
-  G.ctx.fillStyle = 'rgba(4,5,16,0.52)';
+  G.ctx.fillStyle = 'rgba(4,5,16,0.46)';
   G.ctx.fillRect(0, 0, W, H);
-  // Vignette keeps the wordmark the brightest thing on screen.
+  // Center shade protects the wordmark while the attract fight stays visible.
   const vg = G.ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 620);
-  vg.addColorStop(0, 'rgba(3,4,14,0)');
-  vg.addColorStop(1, 'rgba(3,4,14,0.55)');
+  vg.addColorStop(0, 'rgba(3,4,14,0.22)');
+  vg.addColorStop(1, 'rgba(3,4,14,0.38)');
   G.ctx.fillStyle = vg;
   G.ctx.fillRect(0, 0, W, H);
   G.ctx.textAlign = 'center';

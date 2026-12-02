@@ -1,5 +1,5 @@
 // Canvas rendering for the arena, actors, projectiles and effects.
-import { W, H, PLAYER, ENEMIES, PICKUPS, COLORS, WAVE_HUES, ARENA, ARENA_B } from './config.js';
+import { W, H, ENEMIES, PICKUPS, COLORS, WAVE_HUES, ARENA, ARENA_B } from './config.js';
 import { G, rand, clamp, comboMultiplier } from './state.js';
 import { drawHUD, drawTitle, drawGameOver } from './hud.js';
 
@@ -477,9 +477,9 @@ export function drawWorld(t) {
   drawPlayer(t);
   // Graze arcs: a short electric snap from ship to the bullet it shaved.
   for (const a of G.arcs) {
-    G.ctx.globalAlpha = clamp(a.life / 0.18, 0, 1);
+    G.ctx.globalAlpha = clamp(a.life / 0.32, 0, 1);
     G.ctx.strokeStyle = '#9ff8ff';
-    G.ctx.lineWidth = 1.6;
+    G.ctx.lineWidth = 2.6;
     const mx = (a.x1 + a.x2) / 2 + (Math.random() - 0.5) * 10;
     const my = (a.y1 + a.y2) / 2 + (Math.random() - 0.5) * 10;
     G.ctx.beginPath();

@@ -42,10 +42,13 @@ function canvasPos(e) {
 }
 G.canvas.addEventListener('mousemove', (e) => { const p = canvasPos(e); G.mouse.x = p.x; G.mouse.y = p.y; });
 G.canvas.addEventListener('mousedown', (e) => {
-  G.audio.ensure();
-  if (e.button === 0) { G.mouse.down = true; onPrimaryAction(); }
-  if (e.button === 2) G.bombQueued = true;
-  if (e.button === 0 && G.waveState === 'choice') { // click an overclock card
+  if (G.state === 'playing' || G.state === 'paused') G.audio.ensure();
+  if (e.button === 0) {
+    if (G.state === 'paused') { G.mouse.down = false; onPrimaryAction(); return; }
+    G.mouse.down = true; onPrimaryAction();
+  }
+  if (e.button === 2 && G.state === 'playing') G.bombQueued = true;
+  if (e.button === 0 && G.state === 'playing' && G.waveState === 'choice') { // click an overclock card
     const p = canvasPos(e);
     for (let i = 0; i < 3; i++) {
       const x = W / 2 + (i - 1) * 248 - 115;
@@ -61,13 +64,13 @@ G.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
-  G.audio.ensure();
-  if (k === ' ' || k === 'shift') G.dashQueued = true;
-  if (k === 'e' || k === 'k') G.bombQueued = true;
+  if (G.state === 'playing' || G.state === 'paused') G.audio.ensure();
+  if (G.state === 'playing' && (k === ' ' || k === 'shift')) G.dashQueued = true;
+  if (G.state === 'playing' && (k === 'e' || k === 'k')) G.bombQueued = true;
   if (k === 'm') { G.audio.toggleMute(); flash(G.audio.muted ? 'SOUND OFF' : 'SOUND ON'); }
   if (k === 'p' || k === 'escape') togglePause();
   if (k === 'enter') onPrimaryAction();
-  if (G.waveState === 'choice' && ['1', '2', '3'].includes(k)) chooseOverclock(Number(k) - 1);
+  if (G.state === 'playing' && G.waveState === 'choice' && ['1', '2', '3'].includes(k)) chooseOverclock(Number(k) - 1);
   G.keys.add(k);
 });
 window.addEventListener('keyup', (e) => G.keys.delete(e.key.toLowerCase()));
@@ -85,9 +88,9 @@ function frame(now) {
   if (G.hitStop > 0) { G.hitStop -= dt; dt *= 0.12; }
   if (G.state === 'playing') update(dt);
   else if (G.state === 'title') {
-    for (const s of G.stars) { s.y += s.v * dt; if (s.y > H) { s.y = -2; s.x = rand(0, W); } }
     update(dt); // attract mode: the real simulation, silent (no audio ctx yet)
     if (G.state !== 'title') G.state = 'title'; // the demo never ends the run
+    if (G.lives < 0) { G.lives = 99; G.score = 0; G.combo = 0; G.comboTimer = 0; }
     if (G.player.dead) { G.player.dead = false; G.player.hp = G.player.maxHp; }
     if (G.enemies.length < 6) { // keep the demo skirmish populated
       const e = spawnEnemy(['chaser', 'dart', 'weaver', 'shooter'][Math.floor(rand(0, 4))]);
