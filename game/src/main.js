@@ -92,7 +92,7 @@ window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (st
 
 // ---- game state ------------------------------------------------------------
 let state = 'title'; // title | playing | paused | gameover
-let player, bullets, ebullets, enemies, particles, pickups, texts, rings, stars;
+let player, bullets, ebullets, enemies, particles, pickups, texts, rings, stars, arcs;
 let score, hiScore, wave, lives, combo, comboTimer, kills, shotsFired, shotsHit, grazes;
 let spawnQueue, spawnTimer, waveState, banner, bannerTimer, shake, hitStop, elapsed;
 let bossRef, flashText, flashTimer, autopilot = false, grazeChargeCount = 0;
@@ -123,7 +123,7 @@ function resetGame() {
   grazeChargeCount = 0;
   choiceOptions = []; choiceT = 0;
   player = newPlayer();
-  bullets = []; ebullets = []; enemies = []; particles = []; pickups = []; texts = []; rings = [];
+  bullets = []; ebullets = []; enemies = []; particles = []; pickups = []; texts = []; rings = []; arcs = [];
   score = 0; wave = 0; lives = 3;
   combo = 0; comboTimer = 0; kills = 0; shotsFired = 0; shotsHit = 0; grazes = 0;
   spawnQueue = []; spawnTimer = 0; waveState = 'banner'; banner = ''; bannerTimer = 0;
@@ -714,6 +714,7 @@ function update(dt) {
       const dashing = player.dashT > 0;
       addScore(dashing ? COMBO.dashGrazePoints : COMBO.grazePoints, player.x, player.y - 26);
       if (dashing) texts.push({ x: player.x, y: player.y - 44, vy: -40, life: 0.8, max: 0.8, str: 'DASH GRAZE', color: COLORS.player, size: 13 });
+      arcs.push({ x1: player.x, y1: player.y, x2: b.x, y2: b.y, life: 0.18 });
       if (runStats.grazeCharge && ++grazeChargeCount >= 8) { // GRAZE CHARGE overclock
         grazeChargeCount = 0;
         player.bombs = Math.min(PLAYER.maxBombs, player.bombs + 1);
@@ -752,6 +753,8 @@ function update(dt) {
   particles = particles.filter((p) => p.life > 0);
   for (const w of warps) w.t += dt;
   warps = warps.filter((w) => w.t < 0.9);
+  for (const a of arcs) a.life -= dt;
+  arcs = arcs.filter((a) => a.life > 0);
   for (const r of rings) { r.life -= dt; r.r += (r.maxR - r.r) * Math.min(1, dt * 9); }
   rings = rings.filter((r) => r.life > 0);
   for (const t of texts) { t.life -= dt; t.y += t.vy * dt; }
@@ -791,6 +794,8 @@ function drawBackground(t) {
   }
 
   // Forge anvil engraved under the grid; its glow rises with the combo.
+  // Hidden during the draft so it never pokes out from behind the cards.
+  if (waveState !== 'choice') {
   ctx.save();
   const heatGlow = state === 'playing' ? comboMultiplier() / 8 : 0.3;
   ctx.globalAlpha = (state === 'title' ? 0.16 : 0.07) + heatGlow * 0.06 + 0.015 * Math.sin(t * 1.4);
@@ -804,6 +809,7 @@ function drawBackground(t) {
   anvilPath();
   ctx.stroke();
   ctx.restore();
+  }
   // Rising forge embers (deterministic drift from the starfield seeds).
   ctx.fillStyle = 'rgba(255,157,77,0.5)';
   for (const s of stars) {
@@ -831,17 +837,21 @@ function drawBackground(t) {
     }
     return [dx, dy];
   };
+  const gx0 = state === 'title' ? 14 : ARENA.x;
+  const gy0 = state === 'title' ? 14 : ARENA.y;
+  const gx1 = state === 'title' ? W - 14 : ARENA.x + ARENA.w;
+  const gy1 = state === 'title' ? H - 14 : ARENA_B;
   ctx.beginPath();
   for (let x = 40; x < W; x += 48) {
-    for (let y = ARENA.y; y <= ARENA_B; y += 24) {
+    for (let y = gy0; y <= gy1; y += 24) {
       const [dx, dy] = warpAt(x, y);
-      if (y === ARENA.y) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
+      if (y === gy0) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
     }
   }
-  for (let y = ARENA.y; y < ARENA_B; y += 48) {
-    for (let x = ARENA.x; x <= ARENA.x + ARENA.w; x += 24) {
+  for (let y = gy0; y < gy1; y += 48) {
+    for (let x = gx0; x <= gx1; x += 24) {
       const [dx, dy] = warpAt(x, y);
-      if (x === ARENA.x) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
+      if (x === gx0) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
     }
   }
   ctx.stroke();
@@ -997,13 +1007,21 @@ function drawEnemy(e, t) {
     ctx.fill();
     ctx.globalAlpha = 1;
   }
-  ctx.fillStyle = e.flash > 0 ? '#ffffff' : def.color;
+  // Hit flash whitens small enemies; the boss keeps its armor and only
+  // gains a bright outline so its structure never washes out.
+  ctx.fillStyle = e.flash > 0 && e.type !== 'boss' ? '#ffffff' : def.color;
   poly(0, 0, e.radius, def.sides, e.angle);
   ctx.fill();
+  if (e.type === 'boss' && e.flash > 0) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    poly(0, 0, e.radius, def.sides, e.angle);
+    ctx.stroke();
+  }
   ctx.fillStyle = 'rgba(5,6,20,0.55)';
   poly(0, 0, e.radius * 0.58, def.sides, -e.angle * 0.7);
   ctx.fill();
-  ctx.fillStyle = e.flash > 0 ? def.color : '#ffffff';
+  ctx.fillStyle = e.flash > 0 && e.type !== 'boss' ? def.color : '#ffffff';
   ctx.beginPath();
   ctx.arc(0, 0, Math.max(2.4, e.radius * 0.2), 0, Math.PI * 2);
   ctx.fill();
@@ -1024,6 +1042,23 @@ function drawEnemy(e, t) {
       ctx.beginPath();
       ctx.arc(Math.cos(a) * (e.radius + 2), Math.sin(a) * (e.radius + 2), 4.5, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // Forged wing petals and short cannon barrels break the polygon read.
+    ctx.fillStyle = 'rgba(90,10,40,0.9)';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * (e.radius + 6), -6);
+      ctx.lineTo(s * (e.radius + 26), -18);
+      ctx.lineTo(s * (e.radius + 30), 2);
+      ctx.lineTo(s * (e.radius + 10), 12);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ffd7e6';
+    for (const a of [0.5, 2.6, 3.6, 5.8]) {
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillRect(e.radius + 4, -2.5, 14, 5);
+      ctx.restore();
     }
     ctx.fillStyle = e.phase === 2 ? '#ffffff' : e.phase === 1 ? '#ffd24d' : '#ffd7e6';
     ctx.beginPath();
@@ -1143,12 +1178,14 @@ function drawWorld(t) {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(a);
-      ctx.fillStyle = 'rgba(255,180,77,0.3)';
-      ctx.fillRect(-11, -3.4, 22, 6.8);
-      ctx.fillStyle = '#ffb44d';
+      ctx.fillStyle = 'rgba(255,51,85,0.3)';
+      ctx.fillRect(-13, -3.4, 26, 6.8);
+      ctx.fillStyle = '#ff3355';
       ctx.beginPath();
-      ctx.moveTo(10, 0); ctx.lineTo(-8, 3); ctx.lineTo(-8, -3);
+      ctx.moveTo(12, 0); ctx.lineTo(-9, 3); ctx.lineTo(-9, -3);
       ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-6, -1, 12, 2);
       ctx.restore();
     } else if (b.kind === 'heavy') { // slow phase-3 ring: big violet orb
       ctx.fillStyle = 'rgba(196,77,255,0.25)';
@@ -1201,6 +1238,18 @@ function drawWorld(t) {
 
   for (const e of enemies) drawEnemy(e, t);
   drawPlayer(t);
+  // Graze arcs: a short electric snap from ship to the bullet it shaved.
+  for (const a of arcs) {
+    ctx.globalAlpha = clamp(a.life / 0.18, 0, 1);
+    ctx.strokeStyle = '#9ff8ff';
+    ctx.lineWidth = 1.6;
+    const mx = (a.x1 + a.x2) / 2 + (Math.random() - 0.5) * 10;
+    const my = (a.y1 + a.y2) / 2 + (Math.random() - 0.5) * 10;
+    ctx.beginPath();
+    ctx.moveTo(a.x1, a.y1); ctx.lineTo(mx, my); ctx.lineTo(a.x2, a.y2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   ctx.textAlign = 'center';
@@ -1211,6 +1260,19 @@ function drawWorld(t) {
     ctx.fillText(tx.str, tx.x, tx.y);
   }
   ctx.globalAlpha = 1;
+}
+
+// Only earned, non-default build parts are worth printing (shared by HUDs).
+function formatBuildTags() {
+  const tags = [];
+  if (runStats.damageMul > 1) tags.push(`DMG x${runStats.damageMul.toFixed(2)}`);
+  if (runStats.speedMul > 1) tags.push(`SPD x${runStats.speedMul.toFixed(2)}`);
+  if (runStats.dashCdMul < 1) tags.push(`DASH x${runStats.dashCdMul.toFixed(2)}`);
+  if (runStats.maxHpBonus > 0) tags.push(`HULL +${runStats.maxHpBonus}`);
+  if (runStats.pierce > 0) tags.push(`PIERCE ${runStats.pierce}`);
+  if (runStats.trailBlaze) tags.push('TRAIL BLAZE');
+  if (runStats.grazeCharge) tags.push('GRAZE→BOMB');
+  return tags;
 }
 
 function drawHUD(t) {
@@ -1246,22 +1308,21 @@ function drawHUD(t) {
     ctx.textAlign = 'left';
     ctx.fillStyle = mult >= 4 ? COLORS.gold : COLORS.text;
     ctx.font = 'bold 17px system-ui, sans-serif';
-    ctx.fillText(`COMBO x${mult}`, 20, 64);
+    ctx.fillText(`COMBO x${mult}`, 20, 59);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(20, 69, 110, 5);
+    ctx.fillRect(20, 64, 110, 5);
     ctx.fillStyle = mult >= 4 ? COLORS.gold : COLORS.player;
-    ctx.fillRect(20, 69, 110 * clamp(comboTimer / COMBO.window, 0, 1), 5);
+    ctx.fillRect(20, 64, 110 * clamp(comboTimer / COMBO.window, 0, 1), 5);
   }
   // Compact build readout: the draft stays visible during combat.
   {
-    const tags = [`DMG x${runStats.damageMul.toFixed(2)}`, `SPD x${runStats.speedMul.toFixed(2)}`];
-    if (runStats.pierce > 0) tags.push(`PIERCE ${runStats.pierce}`);
-    if (runStats.trailBlaze) tags.push('TRAIL BLAZE');
-    if (runStats.grazeCharge) tags.push('GRAZE→BOMB');
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(255,217,77,0.75)';
-    ctx.font = 'bold 10px system-ui, sans-serif';
-    ctx.fillText(tags.join(' · '), 20, 82);
+    const tags = formatBuildTags();
+    if (tags.length > 0) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(255,217,77,0.75)';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillText(tags.join(' · '), 20, 80);
+    }
   }
 
   // Boss bar.
@@ -1275,6 +1336,11 @@ function drawHUD(t) {
     ctx.fillRect(W / 2 - bw / 2, 66, bw, 9);
     ctx.fillStyle = ENEMIES.boss.color;
     ctx.fillRect(W / 2 - bw / 2, 66, bw * clamp(bossRef.hp / bossRef.maxHp, 0, 1), 9);
+    ctx.strokeStyle = 'rgba(255,215,230,0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(W / 2 - bw / 2, 66, bw, 9);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (const f of [1 / 3, 2 / 3]) ctx.fillRect(W / 2 - bw / 2 + bw * f, 66, 1.5, 9);
   }
 
   // Hull bar, bottom center.
@@ -1371,6 +1437,11 @@ function drawHUD(t) {
       const accent = CARD_STYLE[opt.id] ?? COLORS.gold;
       ctx.fillStyle = 'rgba(10,14,40,0.95)';
       ctx.fillRect(x, y, cw, ch);
+      if (i === 1) { // center card carries the focus glow
+        ctx.strokeStyle = 'rgba(255,217,77,0.35)';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(x - 3, y - 3, cw + 6, ch + 6);
+      }
       ctx.strokeStyle = accent;
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, cw, ch);
@@ -1388,8 +1459,12 @@ function drawHUD(t) {
         ctx.beginPath(); ctx.arc(-4, 0, 6, 0, Math.PI * 2); ctx.stroke();
       } else if (opt.id === 'trailblaze') {
         ctx.beginPath();
-        ctx.moveTo(0, -12); ctx.quadraticCurveTo(10, 2, 4, 10); ctx.quadraticCurveTo(0, 13, -4, 10);
-        ctx.quadraticCurveTo(-10, 2, 0, -12); ctx.fill();
+        ctx.moveTo(0, -13); ctx.quadraticCurveTo(11, 0, 5, 10); ctx.quadraticCurveTo(2, 13, 0, 9);
+        ctx.quadraticCurveTo(-2, 13, -5, 10); ctx.quadraticCurveTo(-11, 0, 0, -13); ctx.fill();
+        ctx.fillStyle = '#ffd94d';
+        ctx.beginPath();
+        ctx.moveTo(0, -4); ctx.quadraticCurveTo(5, 3, 2, 9); ctx.quadraticCurveTo(0, 11, -2, 9);
+        ctx.quadraticCurveTo(-5, 3, 0, -4); ctx.fill();
       } else if (opt.id === 'grazecharge') {
         ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
@@ -1420,15 +1495,7 @@ function drawHUD(t) {
     ctx.fillStyle = COLORS.dim;
     ctx.font = '14px system-ui, sans-serif';
     ctx.fillText('Click a card or press 1 / 2 / 3', W / 2, H / 2 + 74);
-    // Only earned, non-default build parts are worth printing.
-    const build = [];
-    if (runStats.damageMul > 1) build.push(`DMG x${runStats.damageMul.toFixed(2)}`);
-    if (runStats.speedMul > 1) build.push(`SPD x${runStats.speedMul.toFixed(2)}`);
-    if (runStats.dashCdMul < 1) build.push(`DASH x${runStats.dashCdMul.toFixed(2)}`);
-    if (runStats.maxHpBonus > 0) build.push(`HULL +${runStats.maxHpBonus}`);
-    if (runStats.pierce > 0) build.push(`PIERCE ${runStats.pierce}`);
-    if (runStats.trailBlaze) build.push('TRAIL BLAZE');
-    if (runStats.grazeCharge) build.push('GRAZE→BOMB');
+    const build = formatBuildTags();
     if (build.length > 0) {
       ctx.fillStyle = COLORS.gold;
       ctx.font = 'bold 13px system-ui, sans-serif';
@@ -1439,25 +1506,10 @@ function drawHUD(t) {
 }
 
 function drawTitle(t) {
-  drawBackground(t);
-  // Drifting enemies as set dressing behind the title (attract mode).
-  for (const e of enemies) {
-    const ox = Math.sin(t * 0.6 + e.seed) * 10;
-    const oy = Math.cos(t * 0.45 + e.seed * 1.7) * 8;
-    const px = e.x, py = e.y;
-    e.x += ox; e.y += oy; e.angle += 0.004;
-    drawEnemy(e, t);
-    e.x = px; e.y = py;
-  }
-  // Attract fire drifting slowly behind the wordmark.
-  ctx.fillStyle = 'rgba(93,242,255,0.5)';
-  for (const b of bullets) ctx.fillRect(b.x + Math.sin(t + b.y) * 4, b.y - ((t * 30 + b.x) % 60), 8, 3);
-  for (const b of ebullets) {
-    ctx.fillStyle = b.kind === 'needle' ? 'rgba(255,180,77,0.6)' : 'rgba(255,93,143,0.55)';
-    ctx.beginPath();
-    ctx.arc(b.x, b.y + ((t * 18 + b.x) % 50), 3.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Real attract mode: the live simulation runs dimmed behind the wordmark.
+  drawWorld(t);
+  ctx.fillStyle = 'rgba(4,5,16,0.52)';
+  ctx.fillRect(0, 0, W, H);
   // Vignette keeps the wordmark the brightest thing on screen.
   const vg = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 620);
   vg.addColorStop(0, 'rgba(3,4,14,0)');
@@ -1496,7 +1548,7 @@ function drawTitle(t) {
 
   ctx.fillStyle = 'rgba(159,216,255,0.85)';
   ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · WARDEN EVERY 5TH WAVE', W / 2, 330);
+  ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · WARDEN EVERY 5TH WAVE', W / 2, 408);
   // Keycap control bar along the bottom.
   const caps = [['WASD', 'move'], ['MOUSE', 'aim + fire'], ['SPACE', 'dash'], ['E', 'nova bomb'], ['1·2·3', 'overclock']];
   ctx.font = 'bold 12px system-ui, sans-serif';
@@ -1519,14 +1571,17 @@ function drawTitle(t) {
     cx += widths[i] + 54;
   });
 
-  ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3.2);
+  ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 3.2);
   ctx.fillStyle = COLORS.gold;
   ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.strokeStyle = 'rgba(255,217,77,0.65)';
-  ctx.lineWidth = 1.5;
+  ctx.fillStyle = 'rgba(255,217,77,0.12)';
   ctx.beginPath();
   ctx.roundRect(W / 2 - 190, 512, 380, 40, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,217,77,0.65)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
+  ctx.fillStyle = COLORS.gold;
   ctx.fillText('PRESS ENTER OR CLICK TO START', W / 2, 540);
   ctx.globalAlpha = 1;
   ctx.fillStyle = COLORS.dim;
@@ -1607,28 +1662,15 @@ function stageShot(kind) {
   resetGame();
   autopilot = true;
   if (kind === 'title') {
-    state = 'title';
+    initTitleDemo(); // the same attract skirmish a real player sees
     hiScore = 68930;
-    // Set dressing pinned to the edges so it never crosses the wordmark.
-    const spots = [[90, 120], [870, 110], [80, 520], [880, 530], [150, 330], [830, 320]];
-    ['chaser', 'weaver', 'shooter', 'dart', 'tank', 'splitter'].forEach((type, i) => {
-      const e = spawnEnemy(type);
-      e.x = spots[i][0]; e.y = spots[i][1]; e.spawnT = 0;
-    });
-    // Attract-mode fire: frozen bullet streams the title drifts behind glass.
-    for (let i = 0; i < 14; i++) {
-      bullets.push({ x: 120 + i * 55, y: 430 - (i % 4) * 26, vx: 0, vy: 0, life: 9, pierce: 0, lastHit: null });
-    }
-    for (let i = 0; i < 10; i++) {
-      ebullets.push({ x: 160 + i * 70, y: 120 + (i % 3) * 30, vx: 0, vy: 0, life: 9, grazed: false, kind: i % 4 === 0 ? 'needle' : 'orb' });
-    }
     return;
   }
   state = 'playing';
   waveState = 'fighting';
   if (kind === 'play') {
     wave = 6;
-    score = 38450; combo = 54; comboTimer = 2.6; kills = 88;
+    score = 54200; combo = 54; comboTimer = 2.6; kills = 88;
     runStats.damageMul = 1.56; runStats.pierce = 1; runStats.trailBlaze = true;
     player.x = W / 2; player.y = H * 0.62;
     player.weapon = 5; player.hp = 82; player.bombs = 3; lives = 2;
@@ -1646,7 +1688,7 @@ function stageShot(kind) {
     if (!elite.elite) { elite.elite = true; elite.hp *= 3; elite.maxHp = elite.hp; elite.radius *= 1.28; }
     spawnQueue = ['chaser', 'dart', 'weaver', 'chaser'];
     waveState = 'spawning';
-    pickups.push({ x: 300, y: 300, vx: 0, vy: 0, kind: 'weapon', life: 9, t: 1 });
+    pickups.push({ x: 270, y: 280, vx: 0, vy: 0, kind: 'weapon', life: 9, t: 1 });
     pickups.push({ x: 660, y: 310, vx: 0, vy: 0, kind: 'star', life: 9, t: 2 });
   } else if (kind === 'boss') {
     wave = 5;
@@ -1680,7 +1722,7 @@ function stageShot(kind) {
     return;
   }
   // Pre-roll the live simulation so the first frame is already mid-action.
-  const preRoll = kind === 'boss' ? 110 : 45;
+  const preRoll = kind === 'boss' ? 110 : 90;
   for (let i = 0; i < preRoll; i++) update(1 / 60);
   if (kind === 'play') {
     combo = 54; comboTimer = 2.6;
@@ -1719,9 +1761,15 @@ function stageShot(kind) {
     // Two more real volleys so the barrage reads at full density.
     if (bossRef) { bossRef.fireCd = 0; for (let i = 0; i < 36; i++) update(1 / 60); bossRef.fireCd = 0; for (let i = 0; i < 14; i++) update(1 / 60); }
     player.x = W / 2; player.y = 470; player.vx = 0; player.vy = 0;
-    player.dead = false; player.hp = 100; player.invuln = 0; player.shield = true;
+    player.dead = false; player.hp = 60; player.invuln = 0; player.shield = true;
     flashTimer = 0;
-    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 170 * 170);
+    if (bossRef) { // mid-fight frame: centered boss at half health, no white flash
+      bossRef.x = W / 2; bossRef.y = 195;
+      bossRef.hp = Math.round(bossRef.maxHp * 0.55);
+      bossRef.flash = 0;
+      bossRef.fireCd = 2; // hold fire so the captured frame stays as staged
+    }
+    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 150 * 150);
     texts = texts.filter((tx) => dist2(tx.x, tx.y, player.x, player.y) > 95 * 95);
   }
   if (kind === 'play' || kind === 'boss') { // one spawn telegraph, away from elites
@@ -1730,9 +1778,30 @@ function stageShot(kind) {
   }
 }
 
+// Title attract mode: a silent autopilot skirmish behind the wordmark.
+function initTitleDemo() {
+  resetGame();
+  state = 'title';
+  wave = 3;
+  waveState = 'fighting';
+  autopilot = true;
+  lives = 99;
+  player.weapon = 4;
+  const types = ['chaser', 'dart', 'weaver', 'shooter', 'splitter', 'chaser', 'lancer', 'dart', 'weaver', 'chaser'];
+  types.forEach((type, i) => {
+    const e = spawnEnemy(type);
+    const a = (i / types.length) * Math.PI * 2;
+    e.x = clamp(W / 2 + Math.cos(a) * 320, 50, W - 50);
+    e.y = clamp(H / 2 + Math.sin(a) * 220, 110, H - 80);
+    e.spawnT = 0;
+  });
+  for (let i = 0; i < 50; i++) update(1 / 60);
+  score = 0; combo = 0; comboTimer = 0;
+  state = 'title';
+}
+
 // ---- main loop -----------------------------------------------------------------
-resetGame();
-state = 'title';
+initTitleDemo();
 if (SHOT) stageShot(SHOT);
 
 let last = performance.now();
@@ -1744,7 +1813,13 @@ function frame(now) {
   if (state === 'playing') update(dt);
   else if (state === 'title') {
     for (const s of stars) { s.y += s.v * dt; if (s.y > H) { s.y = -2; s.x = rand(0, W); } }
-    for (const e of enemies) { e.angle += e.spin * dt; e.t += dt; }
+    update(dt); // attract mode: the real simulation, silent (no audio ctx yet)
+    if (state !== 'title') state = 'title'; // the demo never ends the run
+    if (player.dead) { player.dead = false; player.hp = player.maxHp; }
+    if (enemies.length < 6) { // keep the demo skirmish populated
+      const e = spawnEnemy(['chaser', 'dart', 'weaver', 'shooter'][Math.floor(rand(0, 4))]);
+      e.spawnT = 0;
+    }
   }
   render(now / 1000);
 }
