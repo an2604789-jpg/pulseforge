@@ -4,7 +4,7 @@ import { G, rand, clamp, dist2, addScore, flash } from './state.js';
 import { offerOverclock, chooseOverclock, damageEnemy, hurtPlayer, applyPickup } from './combat.js';
 import { spawnEnemy, updateEnemy } from './enemies.js';
 import { updatePlayer } from './player.js';
-import { burst, ring, capEffects } from './effects.js';
+import { burst, ring, scorch, capEffects } from './effects.js';
 import { updateHazards, damageBarrel } from './hazards.js';
 
 function pointToSegDist2(px, py, x1, y1, x2, y2) {
@@ -21,6 +21,7 @@ function pointToSegDist2(px, py, x1, y1, x2, y2) {
 
 export function update(dt) {
   G.elapsed += dt;
+  if (G.gateT > 0) G.gateT = Math.max(0, G.gateT - dt);
   G.audio.intensity = clamp(0.15 + G.wave * 0.06 + (G.bossRef ? 0.35 : 0) + G.enemies.length * 0.012, 0, 1);
 
   // The combo clock pauses while drafting or during the wave banner,
@@ -74,6 +75,7 @@ export function update(dt) {
           if (!br.dead && dist2(br.x, br.y, s.x, s.y) < (s.r + 24) ** 2) damageBarrel(br, 4);
         }
         G.warps.push({ x: s.x, y: s.y, t: 0, amp: 28 });
+        scorch(s.x, s.y, s.r * 0.65, 1.35);
         ring(s.x, s.y, '#ff9d4d', s.r * 1.25, 0.4);
         burst(s.x, s.y, '#ff5d8f', 20, 260, 0.45, 2.6);
         capEffects();
@@ -227,6 +229,8 @@ export function update(dt) {
   G.arcs = G.arcs.filter((a) => a.life > 0);
   for (const r of G.rings) { r.life -= dt; r.r += (r.maxR - r.r) * Math.min(1, dt * 9); }
   G.rings = G.rings.filter((r) => r.life > 0);
+  for (const d of G.decals) d.life -= dt;
+  G.decals = G.decals.filter((d) => d.life > 0);
   for (const t of G.texts) { t.life -= dt; t.y += t.vy * dt; }
   G.texts = G.texts.filter((t) => t.life > 0);
   for (const s of G.stars) { s.y += s.v * dt; if (s.y > H) { s.y = -2; s.x = rand(0, W); } }

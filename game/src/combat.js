@@ -116,6 +116,21 @@ export function useBomb() {
 export function damageEnemy(e, dmg, knockback = true) {
   e.hp -= dmg;
   e.flash = 0.08;
+  // Coalesced comic damage popups: big hits show immediately, rapid fire batches every 0.14s.
+  e.dmgAcc = (e.dmgAcc || 0) + dmg;
+  const heavy = dmg >= 6 || e.hp <= 0;
+  if (heavy || G.elapsed - (e.dmgAt || 0) >= 0.14) {
+    const shown = Math.max(1, Math.round(e.dmgAcc));
+    e.dmgAcc = 0;
+    e.dmgAt = G.elapsed;
+    G.texts.push({
+      x: e.x + rand(-10, 10), y: e.y - e.radius - 6, vy: -52, life: 0.52, max: 0.52,
+      str: shown >= 10 ? `${shown}!` : `${shown}`,
+      color: shown >= 10 ? '#ff9d3b' : '#ffffff',
+      size: shown >= 10 ? 17 : 13,
+    });
+    if (G.texts.length > 26) G.texts.shift();
+  }
   if (knockback && e.type !== 'boss') { // knockback sells the hit
     const dx = e.x - G.player.x, dy = e.y - G.player.y;
     const d = Math.hypot(dx, dy) || 1;

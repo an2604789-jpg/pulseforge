@@ -17,7 +17,8 @@ export function resetGame() {
   G.dashQueued = false; G.bombQueued = false; G.skillQueued = false;
   G.player = newPlayer();
   G.bullets = []; G.ebullets = []; G.enemies = []; G.particles = []; G.pickups = []; G.texts = []; G.rings = []; G.stars = []; G.arcs = [];
-  G.barrels = []; G.vents = []; G.beams = []; G.slams = [];
+  G.barrels = []; G.vents = []; G.beams = []; G.slams = []; G.decals = [];
+  G.sectorId = 'smelt'; G.prevSectorId = 'smelt'; G.gateT = 0;
   G.score = 0; G.wave = 0; G.lives = 3;
   G.combo = 0; G.comboTimer = 0; G.peakMult = 1; G.kills = 0; G.shotsFired = 0; G.shotsHit = 0; G.grazes = 0;
   G.spawnQueue = []; G.spawnTimer = 0; G.waveState = 'banner'; G.banner = ''; G.bannerTimer = 0;

@@ -1,7 +1,7 @@
 // Interactive foundry arena hazards: explosive slag barrels and timed forge vents.
 import { PLAYER, WAVE, ARENA, ARENA_B } from './config.js';
 import { G, rand, clamp, dist2, addScore, flash } from './state.js';
-import { burst, ring, capEffects } from './effects.js';
+import { burst, ring, scorch, capEffects } from './effects.js';
 import { damageEnemy, hurtPlayer } from './combat.js';
 
 function safeHazardPos(occupied) {
@@ -65,6 +65,7 @@ export function damageBarrel(barrel, dmg) {
     hurtPlayer(12, 'SLAG BARREL BLAST', barrel.x, barrel.y, 'hazard');
   }
   G.warps.push({ x: barrel.x, y: barrel.y, t: 0, amp: 34 });
+  scorch(barrel.x, barrel.y, 48, 1.35);
   ring(barrel.x, barrel.y, '#ff9d4d', blastR, 0.44);
   ring(barrel.x, barrel.y, '#ffffff', blastR * 0.56, 0.28);
   burst(barrel.x, barrel.y, '#ff9d4d', 30, 340, 0.65, 3.0);

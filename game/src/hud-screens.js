@@ -1,184 +1,99 @@
-// Full-canvas modal screens: Overclock draft overlay, Title mech selector, and Game Over report.
+// Comic-Industrial modal screens: slanted Overclock blueprint cards, Mech Hangar Title,
+// and Forensic Game Over dossier (aligned strictly with main.js hitboxes).
 import { W, H, COLORS, ARENA, waveScaling } from './config.js';
 import { G } from './state.js';
 import { PILOTS, PILOT_ORDER, getPilot } from './pilots.js';
-import { traceAnvilSilhouette, drawForgeEmblem, drawFrameCorners, stampGlow, drawDeathReticle } from './arena-fx.js';
+import { traceAnvilSilhouette, drawForgeEmblem, drawFrameCorners, drawComicPanel, stampGlow, drawDeathReticle } from './arena-fx.js';
 import { drawMechIcon } from './sprites.js';
 import { toRoman, formatBuildTags } from './hud.js';
 
-const CARD_PALETTE = {
-  firepower: '#5df2ff',
-  thrusters: '#ff9d4d',
-  plating: '#7dffb0',
-  arsenal: '#ffd94d',
-  ordnance: '#ff5d8f',
-  piercing: '#5df2ff',
-  trailblaze: '#ff9d4d',
-  grazecharge: '#c44dff',
-  skillboost: '#ffd94d',
-  slagdet: '#ff5d8f',
+const INK = '#08050d';
+const F_DISP = (n) => `900 ${n}px Impact,'Arial Black',system-ui,sans-serif`;
+const F_BOLD = (n) => `900 ${n}px 'Arial Black',system-ui,sans-serif`;
+const CARD_COLOR = {
+  firepower: '#5df2ff', thrusters: '#ff9d4d', plating: '#7dffb0', arsenal: '#ffd94d',
+  ordnance: '#ff5d8f', piercing: '#5df2ff', trailblaze: '#ff9d4d', grazecharge: '#c44dff',
+  skillboost: '#ffd94d', slagdet: '#ff5d8f',
 };
+const PILOT_TAG = { spark: '+12% SPD · FAST DASH', anvil: '+30 HULL · SHIELD', ember: '+18% DMG · CANNON' };
 
-const PILOT_SUMMARY = {
-  spark: '+12% SPD · FAST DASH',
-  anvil: '+30 HULL · SHIELD',
-  ember: '+18% DMG · CANNON',
-};
-
-function drawOverclockEmblem(ctx, id, col) {
-  ctx.strokeStyle = col;
-  ctx.fillStyle = col;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-
+function drawOverclockGlyph(ctx, id, col) {
+  ctx.fillStyle = '#0f0b18'; ctx.strokeStyle = INK; ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 17.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = col; ctx.lineWidth = 2.6; ctx.beginPath();
   if (id === 'skillboost') {
-    ctx.moveTo(-4, -13); ctx.lineTo(8, -2); ctx.lineTo(1, -2);
-    ctx.lineTo(5, 13); ctx.lineTo(-8, 1); ctx.lineTo(-1, 1);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-4, -12); ctx.lineTo(8, -2); ctx.lineTo(1, -2); ctx.lineTo(5, 12); ctx.lineTo(-8, 1); ctx.lineTo(-1, 1); ctx.closePath(); ctx.fill();
   } else if (id === 'slagdet') {
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-14, 0); ctx.lineTo(14, 0);
-    ctx.moveTo(0, -14); ctx.lineTo(0, 14);
-    ctx.stroke();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(13, 0); ctx.moveTo(0, -13); ctx.lineTo(0, 13); ctx.stroke();
   } else if (id === 'grazecharge') {
-    ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2); ctx.fill();
   } else if (id === 'piercing') {
-    ctx.moveTo(-16, 0); ctx.lineTo(9, 0);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(17, 0); ctx.lineTo(7, -6); ctx.lineTo(7, 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(-5, 0, 5.5, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.moveTo(-13, 0); ctx.lineTo(8, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(5, -5.5); ctx.lineTo(5, 5.5); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(-5, 0, 5, 0, Math.PI * 2); ctx.stroke();
   } else if (id === 'trailblaze') {
-    ctx.moveTo(0, -13);
-    ctx.quadraticCurveTo(11, 0, 5, 10);
-    ctx.quadraticCurveTo(0, 14, -5, 10);
-    ctx.quadraticCurveTo(-11, 0, 0, -13);
-    ctx.fill();
-    ctx.fillStyle = '#ffd94d';
-    ctx.beginPath();
-    ctx.arc(0, 3, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(0, -12); ctx.quadraticCurveTo(10, 0, 5, 9); ctx.quadraticCurveTo(0, 13, -5, 9); ctx.quadraticCurveTo(-10, 0, 0, -12); ctx.fill();
+    ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(0, 3, 4.2, 0, Math.PI * 2); ctx.fill();
   } else if (id === 'firepower') {
-    ctx.moveTo(-12, 9); ctx.lineTo(0, -12); ctx.lineTo(12, 9); ctx.lineTo(0, 3);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-10, 8); ctx.lineTo(0, -11); ctx.lineTo(10, 8); ctx.lineTo(0, 3); ctx.closePath(); ctx.fill();
   } else if (id === 'thrusters') {
-    ctx.moveTo(-14, -6); ctx.lineTo(7, -6);
-    ctx.moveTo(-14, 2); ctx.lineTo(13, 2);
-    ctx.moveTo(-14, 10); ctx.lineTo(7, 10);
-    ctx.stroke();
+    ctx.moveTo(-12, -5); ctx.lineTo(6, -5); ctx.moveTo(-12, 2); ctx.lineTo(11, 2); ctx.moveTo(-12, 9); ctx.lineTo(6, 9); ctx.stroke();
   } else if (id === 'plating') {
-    ctx.moveTo(0, -12); ctx.lineTo(11, -6); ctx.lineTo(11, 4);
-    ctx.quadraticCurveTo(11, 11, 0, 13); ctx.quadraticCurveTo(-11, 11, -11, 4);
-    ctx.lineTo(-11, -6);
-    ctx.closePath();
-    ctx.stroke();
+    ctx.moveTo(0, -11); ctx.lineTo(10, -5); ctx.lineTo(10, 4); ctx.quadraticCurveTo(10, 10, 0, 12);
+    ctx.quadraticCurveTo(-10, 10, -10, 4); ctx.lineTo(-10, -5); ctx.closePath(); ctx.stroke();
   } else if (id === 'arsenal') {
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -14); ctx.lineTo(0, -6); ctx.moveTo(0, 6); ctx.lineTo(0, 14);
-    ctx.moveTo(-14, 0); ctx.lineTo(-6, 0); ctx.moveTo(6, 0); ctx.lineTo(14, 0);
-    ctx.stroke();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, -5); ctx.moveTo(0, 5); ctx.lineTo(0, 12);
+    ctx.moveTo(-12, 0); ctx.lineTo(-5, 0); ctx.moveTo(5, 0); ctx.lineTo(12, 0); ctx.stroke();
   } else {
-    ctx.arc(0, 2, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(0, -7); ctx.lineTo(5, -13);
-    ctx.stroke();
+    ctx.arc(0, 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(5, -11); ctx.stroke();
   }
 }
 
 export function drawOverclockOverlay(ctx, _time) {
   ctx.save();
-  ctx.fillStyle = 'rgba(6,5,13,0.78)';
-  ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  ctx.fillStyle = 'rgba(7,5,14,0.78)'; ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
 
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = COLORS.text;
-  ctx.font = 'bold 28px system-ui, sans-serif';
-  ctx.fillText('CHOOSE OVERCLOCK', W * 0.5, H * 0.5 - 104);
+  ctx.save(); ctx.translate(W * 0.5, H * 0.5 - 116); ctx.rotate(-0.018);
+  drawComicPanel(ctx, -184, -22, 368, 42, 10, '#161124', COLORS.gold, 5);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = F_DISP(28);
+  ctx.fillStyle = INK; ctx.fillText('CHOOSE OVERCLOCK', 2.5, 2.5);
+  ctx.fillStyle = '#ffffff'; ctx.fillText('CHOOSE OVERCLOCK', 0, 0);
+  ctx.restore();
 
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(93,242,255,0.65)';
-  ctx.beginPath(); ctx.moveTo(W * 0.5 - 202, H * 0.5 - 113); ctx.lineTo(W * 0.5 - 152, H * 0.5 - 113); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,157,77,0.65)';
-  ctx.beginPath(); ctx.moveTo(W * 0.5 + 152, H * 0.5 - 113); ctx.lineTo(W * 0.5 + 202, H * 0.5 - 113); ctx.stroke();
-
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
   G.choiceOptions.forEach((opt, i) => {
-    const cw = 230;
-    const ch = 126;
-    const x = W * 0.5 + (i - 1) * (cw + 18) - cw * 0.5;
-    const y = H * 0.5 - 80;
-    const col = CARD_PALETTE[opt.id] ?? COLORS.gold;
-
-    ctx.fillStyle = 'rgba(13,13,28,0.96)';
-    ctx.fillRect(x, y, cw, ch);
-    const sheen = ctx.createLinearGradient(0, y, 0, y + 66);
-    sheen.addColorStop(0, `${col}26`);
-    sheen.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(x, y, cw, 66);
-
-    if (i === 1) {
-      ctx.strokeStyle = 'rgba(255,217,77,0.22)';
-      ctx.lineWidth = 7;
-      ctx.strokeRect(x - 3.5, y - 3.5, cw + 7, ch + 7);
-    }
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2.2;
-    ctx.strokeRect(x, y, cw, ch);
-    ctx.fillStyle = col;
-    ctx.fillRect(x, y, cw, 5);
+    const cw = 230, ch = 126, x = W * 0.5 + (i - 1) * (cw + 18) - cw * 0.5, y = H * 0.5 - 80;
+    const col = CARD_COLOR[opt.id] ?? COLORS.gold;
+    if (i === 1) { ctx.strokeStyle = 'rgba(255,217,77,0.28)'; ctx.lineWidth = 8; ctx.strokeRect(x - 4, y - 4, cw + 8, ch + 8); }
+    drawComicPanel(ctx, x, y, cw, ch, 12, '#171226', col, 6);
+    ctx.fillStyle = col; ctx.fillRect(x + 12, y + 2, cw - 24, 5);
 
     if (opt.tag === 'SKILL') {
-      ctx.fillStyle = 'rgba(255,217,77,0.24)';
-      ctx.fillRect(x + cw - 92, y + 10, 84, 18);
-      ctx.strokeStyle = COLORS.gold;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x + cw - 92, y + 10, 84, 18);
-      ctx.fillStyle = COLORS.gold;
-      ctx.font = 'bold 10px system-ui, sans-serif';
-      ctx.fillText('SKILL UP', x + cw - 50, y + 22);
+      ctx.save(); ctx.translate(x + cw - 48, y + 20); ctx.rotate(0.06);
+      drawComicPanel(ctx, -40, -10, 80, 20, 4, COLORS.gold, INK, 2.5);
+      ctx.fillStyle = INK; ctx.font = F_BOLD(10); ctx.fillText('SKILL UP!', 0, 4); ctx.restore();
     }
+    ctx.save(); ctx.translate(x + (opt.tag === 'SKILL' ? 54 : cw * 0.5), y + 32);
+    drawOverclockGlyph(ctx, opt.id, col); ctx.restore();
 
-    ctx.save();
-    ctx.translate(x + (opt.tag === 'SKILL' ? 56 : cw * 0.5), y + 34);
-    drawOverclockEmblem(ctx, opt.id, col);
-    ctx.restore();
-
-    ctx.fillStyle = col;
-    ctx.font = 'bold 15px system-ui, sans-serif';
-    ctx.fillText(`[${i + 1}]`, x + cw * 0.5, y + 66);
-    ctx.fillStyle = COLORS.text;
-    ctx.font = 'bold 20px system-ui, sans-serif';
-    ctx.fillText(opt.name, x + cw * 0.5, y + 90);
-    ctx.fillStyle = '#dbe4ff';
-    ctx.font = '14px system-ui, sans-serif';
-    ctx.fillText(opt.desc, x + cw * 0.5, y + 112);
+    drawComicPanel(ctx, x + 10, y + 10, 28, 22, 4, '#0c0814', col, 2);
+    ctx.fillStyle = col; ctx.font = F_BOLD(13); ctx.fillText(`${i + 1}`, x + 24, y + 26);
+    ctx.fillStyle = '#ffffff'; ctx.font = F_BOLD(17); ctx.fillText(opt.name, x + cw * 0.5, y + 84);
+    ctx.fillStyle = '#dce4ff'; ctx.font = 'bold 13px system-ui,sans-serif'; ctx.fillText(opt.desc, x + cw * 0.5, y + 108);
   });
 
-  ctx.fillStyle = '#c4cde8';
-  ctx.font = '14px system-ui, sans-serif';
-  ctx.fillText('Click a card or press 1 / 2 / 3', W * 0.5, H * 0.5 + 74);
+  ctx.fillStyle = '#d0d8f5'; ctx.font = 'bold 14px system-ui,sans-serif';
+  ctx.fillText('Click a card or press 1 / 2 / 3', W * 0.5, H * 0.5 + 76);
 
   const tags = formatBuildTags();
   if (tags.length > 0) {
-    ctx.fillStyle = COLORS.gold;
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.fillText(`BUILD  ${tags.join(' · ')}`, W * 0.5, H * 0.5 + 100);
+    drawComicPanel(ctx, W * 0.5 - 240, H * 0.5 + 88, 480, 26, 6, '#140f1e', COLORS.gold, 3);
+    ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(12);
+    ctx.fillText(`BUILD  //  ${tags.join(' · ')}`, W * 0.5, H * 0.5 + 105);
   }
   ctx.restore();
 }
@@ -186,233 +101,124 @@ export function drawOverclockOverlay(ctx, _time) {
 export function drawTitleScreen(ctx, time) {
   ctx.save();
   drawForgeEmblem(ctx, time);
-
   const scrim = ctx.createLinearGradient(0, 0, W, 0);
-  scrim.addColorStop(0, 'rgba(5,4,12,0.22)');
-  scrim.addColorStop(0.2, 'rgba(5,4,12,0.72)');
-  scrim.addColorStop(0.5, 'rgba(5,4,12,0.84)');
-  scrim.addColorStop(0.8, 'rgba(5,4,12,0.72)');
-  scrim.addColorStop(1, 'rgba(5,4,12,0.22)');
-  ctx.fillStyle = scrim;
-  ctx.fillRect(0, 0, W, H);
-
+  scrim.addColorStop(0, 'rgba(6,4,12,0.22)'); scrim.addColorStop(0.18, 'rgba(6,4,12,0.76)');
+  scrim.addColorStop(0.5, 'rgba(6,4,12,0.88)'); scrim.addColorStop(0.82, 'rgba(6,4,12,0.76)'); scrim.addColorStop(1, 'rgba(6,4,12,0.22)');
+  ctx.fillStyle = scrim; ctx.fillRect(0, 0, W, H);
   stampGlow(ctx, W * 0.5 - 150, 165, 175, COLORS.player, 0.24);
-  stampGlow(ctx, W * 0.5 + 150, 165, 175, '#ff9d4d', 0.26);
+  stampGlow(ctx, W * 0.5 + 150, 165, 175, '#ff9d4d', 0.28);
   drawFrameCorners(ctx);
 
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = 'bold 68px system-ui, sans-serif';
-  const wA = ctx.measureText('PULSE').width;
-  const wB = ctx.measureText('FORGE').width;
-  const left = W * 0.5 - (wA + wB) * 0.5;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = COLORS.player;
-  ctx.fillText('PULSE', left, 184);
+  ctx.textBaseline = 'alphabetic'; ctx.font = F_DISP(72);
+  const wA = ctx.measureText('PULSE').width, wB = ctx.measureText('FORGE').width, left = W * 0.5 - (wA + wB) * 0.5;
+  ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.fillText('PULSEFORGE', left + 5, 190);
+  ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText('PULSEFORGE', left, 184);
+  ctx.fillStyle = COLORS.player; ctx.fillText('PULSE', left, 184);
+  const fg = ctx.createLinearGradient(left + wA, 125, left + wA, 188);
+  fg.addColorStop(0, '#fff2b0'); fg.addColorStop(0.45, '#ffae38'); fg.addColorStop(1, '#ff5522');
+  ctx.fillStyle = fg; ctx.fillText('FORGE', left + wA, 184);
 
-  const fg = ctx.createLinearGradient(left + wA, 0, left + wA + wB, 0);
-  fg.addColorStop(0, '#ff9d4d');
-  fg.addColorStop(0.6, '#ffd24d');
-  fg.addColorStop(1, '#ffffff');
-  ctx.fillStyle = fg;
-  ctx.fillText('FORGE', left + wA, 184);
-
+  ctx.fillStyle = INK; ctx.fillRect(left + 3, 198, wA + wB, 7);
   const seam = ctx.createLinearGradient(left, 0, left + wA + wB, 0);
-  seam.addColorStop(0, COLORS.player);
-  seam.addColorStop(1, '#ff9d4d');
-  ctx.fillStyle = seam;
-  ctx.fillRect(left, 198, wA + wB, 5);
+  seam.addColorStop(0, COLORS.player); seam.addColorStop(1, '#ff7b24');
+  ctx.fillStyle = seam; ctx.fillRect(left, 196, wA + wB, 6);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#d2daf8';
-  ctx.font = '16px system-ui, sans-serif';
+  ctx.fillStyle = '#e0e6ff'; ctx.font = 'bold 16px system-ui,sans-serif';
   ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W * 0.5, 228);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(12);
+  ctx.fillText('3 FORGE SECTORS · 3 MECHS · COMBO x8 · OVERCLOCK · WARDEN EVERY 5TH WAVE', W * 0.5, 262);
 
-  ctx.fillStyle = 'rgba(255,210,120,0.92)';
-  ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · 3 FORGE MECHS · WARDEN EVERY 5TH WAVE', W * 0.5, 264);
-
-  // Pilot selector cards aligned strictly with main.js click geometry (x = W/2 + (i-1)*232 - 108, y = 286, w = 216, h = 120)
   PILOT_ORDER.forEach((pid, i) => {
-    const p = PILOTS[pid];
-    const active = G.pilotId === pid;
-    const cw = 216;
-    const ch = 120;
-    const x = W * 0.5 + (i - 1) * 232 - 108;
-    const y = 286;
+    const p = PILOTS[pid], active = G.pilotId === pid;
+    const cw = 216, ch = 120, x = W * 0.5 + (i - 1) * 232 - 108, y = 286;
+    drawComicPanel(ctx, x, y, cw, ch, 10, active ? '#211936' : '#130f20', active ? p.color : '#5a5f88', active ? 6 : 4);
+    ctx.fillStyle = p.color; ctx.fillRect(x + 10, y + 2, cw - 20, 4.5);
+    ctx.fillStyle = '#0c0814'; ctx.strokeStyle = p.color; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(x + 32, y + 37, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    drawMechIcon(ctx, pid, x + 32, y + 37, 0.92, -Math.PI * 0.25);
 
-    ctx.fillStyle = active ? 'rgba(24,20,44,0.96)' : 'rgba(11,10,22,0.90)';
-    ctx.fillRect(x, y, cw, ch);
-    ctx.strokeStyle = active ? p.color : 'rgba(139,147,201,0.45)';
-    ctx.lineWidth = active ? 2.6 : 1.4;
-    ctx.strokeRect(x, y, cw, ch);
-    ctx.fillStyle = p.color;
-    ctx.fillRect(x, y, cw, 4);
-
-    drawMechIcon(ctx, pid, x + 32, y + 36, 0.95, -Math.PI / 4);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = p.color;
-    ctx.font = 'bold 15px system-ui, sans-serif';
-    ctx.fillText(`[${i + 1}] ${p.name}`, x + 58, y + 32);
-    ctx.fillStyle = '#c4cce8';
-    ctx.font = 'bold 10px system-ui, sans-serif';
-    ctx.fillText(p.role, x + 58, y + 48);
-
-    ctx.fillStyle = '#e8ecff';
-    ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText(PILOT_SUMMARY[pid] ?? '', x + 14, y + 78);
-    ctx.fillStyle = COLORS.gold;
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.fillText(`[Q] ${p.skillName}`, x + 14, y + 98);
-
+    ctx.textAlign = 'left'; ctx.fillStyle = p.color; ctx.font = F_DISP(16); ctx.fillText(`[${i + 1}] ${p.name}`, x + 58, y + 34);
+    ctx.fillStyle = '#c4cce8'; ctx.font = F_BOLD(9.5); ctx.fillText(p.role, x + 58, y + 49);
+    ctx.fillStyle = '#eef2ff'; ctx.font = 'bold 12px system-ui,sans-serif'; ctx.fillText(PILOT_TAG[pid] ?? '', x + 14, y + 79);
+    ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(11); ctx.fillText(`[Q] ${p.skillName}`, x + 14, y + 99);
     if (active) {
-      ctx.textAlign = 'right';
-      ctx.fillStyle = p.color;
-      ctx.font = 'bold 10px system-ui, sans-serif';
-      ctx.fillText('ACTIVE', x + cw - 10, y + 111);
+      ctx.fillStyle = p.color; ctx.fillRect(x + cw - 58, y + 96, 48, 16);
+      ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = F_BOLD(9.5); ctx.fillText('ACTIVE', x + cw - 34, y + 108);
     }
   });
 
   ctx.textAlign = 'center';
   const keys = [['WASD', 'move'], ['MOUSE', 'aim/fire'], ['SPACE', 'dash'], ['Q', 'skill'], ['E', 'bomb'], ['1·2·3', 'mech']];
-  ctx.font = 'bold 12px system-ui, sans-serif';
-  const widths = keys.map(([k]) => ctx.measureText(k).width + 16);
-  const rowW = widths.reduce((sum, w) => sum + w, 0) + (keys.length - 1) * 42;
-  let kx = W * 0.5 - rowW * 0.5;
-  keys.forEach(([keyLabel, hint], idx) => {
-    ctx.fillStyle = 'rgba(20,22,46,0.92)';
-    ctx.strokeStyle = 'rgba(139,147,201,0.7)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(kx, 434, widths[idx], 26, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = COLORS.text;
-    ctx.fillText(keyLabel, kx + widths[idx] * 0.5, 451);
-    ctx.fillStyle = COLORS.dim;
-    ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText(hint, kx + widths[idx] * 0.5, 474);
-    ctx.font = 'bold 12px system-ui, sans-serif';
-    kx += widths[idx] + 42;
+  ctx.font = F_BOLD(11);
+  const widths = keys.map(([k]) => ctx.measureText(k).width + 18);
+  let kx = W * 0.5 - (widths.reduce((a, b) => a + b, 0) + (keys.length - 1) * 38) * 0.5;
+  keys.forEach(([k, hint], idx) => {
+    drawComicPanel(ctx, kx, 434, widths[idx], 26, 5, '#19142b', '#8b93c9', 2.5);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(k, kx + widths[idx] * 0.5, 451);
+    ctx.fillStyle = '#b4bedf'; ctx.font = 'bold 11px system-ui,sans-serif'; ctx.fillText(hint, kx + widths[idx] * 0.5, 475);
+    ctx.font = F_BOLD(11); kx += widths[idx] + 38;
   });
 
-  ctx.globalAlpha = 0.86 + 0.14 * Math.sin(time * 3.2);
-  const ctaGrad = ctx.createLinearGradient(W * 0.5 - 190, 502, W * 0.5 + 190, 542);
-  ctaGrad.addColorStop(0, 'rgba(255,180,60,0.24)');
-  ctaGrad.addColorStop(1, 'rgba(255,217,77,0.10)');
-  ctx.fillStyle = ctaGrad;
-  ctx.beginPath();
-  ctx.roundRect(W * 0.5 - 190, 502, 380, 40, 10);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,217,77,0.84)';
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-  ctx.fillStyle = COLORS.gold;
-  ctx.font = 'bold 21px system-ui, sans-serif';
-  ctx.fillText('PRESS ENTER OR CLICK TO START', W * 0.5, 529);
-  ctx.globalAlpha = 1;
+  ctx.save(); ctx.globalAlpha = 0.88 + 0.12 * Math.sin(time * 3.2);
+  drawComicPanel(ctx, W * 0.5 - 194, 500, 388, 42, 10, '#2a1b10', COLORS.gold, 5);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_DISP(22); ctx.fillText('PRESS ENTER OR CLICK TO START', W * 0.5, 529);
+  ctx.restore();
 
-  ctx.fillStyle = '#aeb6dc';
-  ctx.font = '14px system-ui, sans-serif';
-  ctx.fillText(`HI-SCORE ${String(G.hiScore).padStart(6, '0')}`, W * 0.5, 578);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = COLORS.gold;
-  ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillText('CREDIT 01', W - 20, 34);
+  ctx.fillStyle = '#c4cce8'; ctx.font = F_BOLD(13); ctx.fillText(`HI-SCORE  ${String(G.hiScore).padStart(6, '0')}`, W * 0.5, 578);
+  drawComicPanel(ctx, W - 104, 18, 86, 22, 5, '#140f1e', COLORS.gold, 2.5);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(11); ctx.fillText('CREDIT 01', W - 61, 33);
   ctx.restore();
 }
 
 export function drawGameOverScreen(ctx, time) {
   ctx.save();
-  ctx.fillStyle = 'rgba(5,4,12,0.56)';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(7,5,14,0.56)'; ctx.fillRect(0, 0, W, H);
   drawDeathReticle(ctx, time);
 
-  const pilot = getPilot(G.pilotId);
-  const scale = waveScaling(G.wave);
-  const cw = 500;
-  const ch = 480;
+  const pilot = getPilot(G.pilotId), scale = waveScaling(G.wave), cw = 500, ch = 480;
   let cx = W * 0.5;
-  if (G.deathCause) {
-    if (G.deathCause.x > 640) cx = W * 0.5 - 105;
-    else if (G.deathCause.x < 320) cx = W * 0.5 + 105;
-  }
-  const px = cx - cw * 0.5;
-  const py = 80;
+  if (G.deathCause) cx = G.deathCause.x > 640 ? W * 0.5 - 105 : G.deathCause.x < 320 ? W * 0.5 + 105 : W * 0.5;
+  const px = cx - cw * 0.5, py = 80;
 
-  ctx.fillStyle = 'rgba(11,9,20,0.94)';
-  ctx.fillRect(px, py, cw, ch);
-  ctx.strokeStyle = '#ff4d6d';
-  ctx.lineWidth = 2.4;
-  ctx.strokeRect(px, py, cw, ch);
-  ctx.fillStyle = '#ff4d6d';
-  ctx.fillRect(px, py, cw, 5);
+  drawComicPanel(ctx, px, py, cw, ch, 16, '#140e1f', '#ff4668', 8);
+  ctx.fillStyle = '#ff4668'; ctx.fillRect(px + 16, py + 2, cw - 32, 6);
 
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = 'bold 15px system-ui, sans-serif';
-  const header = `PULSEFORGE  ·  ${pilot.name}`;
-  const hw = ctx.measureText(header).width;
-  ctx.save();
-  ctx.translate(cx - hw * 0.5 - 22, py + 41);
-  ctx.scale(0.17, 0.17);
-  ctx.fillStyle = '#ff9d4d';
-  traceAnvilSilhouette(ctx);
-  ctx.fill();
-  ctx.restore();
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ff9d4d';
-  ctx.fillText(header, cx + 14, py + 45);
+  ctx.textBaseline = 'alphabetic'; ctx.font = F_BOLD(14);
+  const header = `PULSEFORGE  ·  ${pilot.name}`, hw = ctx.measureText(header).width;
+  ctx.save(); ctx.translate(cx - hw * 0.5 - 22, py + 41); ctx.scale(0.17, 0.17);
+  ctx.fillStyle = '#ff9d4d'; traceAnvilSilhouette(ctx); ctx.fill(); ctx.restore();
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ff9d4d'; ctx.fillText(header, cx + 14, py + 45);
 
-  ctx.fillStyle = '#ff4d6d';
-  ctx.font = 'bold 52px system-ui, sans-serif';
-  ctx.fillText('GAME OVER', cx, py + 114);
+  ctx.font = F_DISP(56);
+  ctx.fillStyle = INK; ctx.fillText('GAME OVER', cx + 4, py + 118);
+  ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.strokeText('GAME OVER', cx, py + 114);
+  ctx.fillStyle = '#ff4668'; ctx.fillText('GAME OVER', cx, py + 114);
 
-  ctx.fillStyle = '#b9c2e8';
-  ctx.font = 'bold 13px system-ui, sans-serif';
-  ctx.fillText('FINAL SCORE', cx, py + 150);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 56px system-ui, sans-serif';
-  ctx.fillText(String(G.score).padStart(6, '0'), cx, py + 204);
+  drawComicPanel(ctx, px + 44, py + 132, cw - 88, 86, 10, '#0d0916', '#56446b', 3);
+  ctx.fillStyle = '#b9c2e8'; ctx.font = F_BOLD(12); ctx.fillText('FINAL SCORE', cx, py + 152);
+  ctx.font = F_DISP(56);
+  ctx.fillStyle = INK; ctx.fillText(String(G.score).padStart(6, '0'), cx + 3, py + 207);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(String(G.score).padStart(6, '0'), cx, py + 204);
 
   if (G.score >= G.hiScore && G.score > 0) {
-    ctx.fillStyle = COLORS.gold;
-    ctx.font = 'bold 17px system-ui, sans-serif';
-    ctx.fillText('★ NEW HI-SCORE ★', cx, py + 230);
+    ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(15); ctx.fillText('★  NEW HI-SCORE  ★', cx, py + 238);
   }
 
   const cause = G.deathCause?.label ?? 'HULL BREACHED';
-  ctx.fillStyle = 'rgba(255,59,92,0.18)';
-  ctx.fillRect(px + 28, py + 248, cw - 56, 44);
-  ctx.strokeStyle = 'rgba(255,77,109,0.78)';
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(px + 28, py + 248, cw - 56, 44);
-  ctx.fillStyle = '#ff9cb0';
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.fillText('CAUSE OF DEATH', cx, py + 264);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText(cause, cx, py + 284);
+  drawComicPanel(ctx, px + 32, py + 250, cw - 64, 48, 8, '#2b0c18', '#ff4668', 4);
+  ctx.fillStyle = '#ffa2b5'; ctx.font = F_BOLD(10.5); ctx.fillText('CAUSE OF DEATH', cx, py + 267);
+  ctx.fillStyle = '#ffffff'; ctx.font = F_BOLD(16); ctx.fillText(cause, cx, py + 289);
 
   const acc = G.shotsFired > 0 ? Math.round((G.shotsHit / G.shotsFired) * 100) : 0;
-  ctx.fillStyle = '#dfe6ff';
-  ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText(`WAVE ${G.wave} (TIER ${toRoman(scale.tier)})  ·  KILLS ${G.kills}  ·  GRAZES ${G.grazes}  ·  PEAK x${G.peakMult}`, cx, py + 328);
+  ctx.fillStyle = '#e5ecff'; ctx.font = 'bold 15px system-ui,sans-serif';
+  ctx.fillText(`WAVE ${G.wave} (TIER ${toRoman(scale.tier)})  ·  KILLS ${G.kills}  ·  GRAZES ${G.grazes}  ·  PEAK x${G.peakMult}`, cx, py + 332);
 
   const tags = formatBuildTags();
-  ctx.fillStyle = tags.length > 0 ? COLORS.gold : '#aeb6dc';
-  ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillText(tags.length > 0 ? `BUILD: ${tags.join(' · ')}` : `ACCURACY ${acc}%`, cx, py + 356);
+  ctx.fillStyle = tags.length > 0 ? COLORS.gold : '#aeb6dc'; ctx.font = F_BOLD(11.5);
+  ctx.fillText(tags.length > 0 ? `BUILD: ${tags.join(' · ')}` : `ACCURACY ${acc}%`, cx, py + 360);
 
-  ctx.fillStyle = 'rgba(255,196,64,0.24)';
-  ctx.beginPath();
-  ctx.roundRect(cx - 175, py + 388, 350, 46, 8);
-  ctx.fill();
-  ctx.strokeStyle = COLORS.gold;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = COLORS.gold;
-  ctx.font = 'bold 20px system-ui, sans-serif';
-  ctx.fillText('[R] / [ENTER]  INSTANT RETRY', cx, py + 418);
+  drawComicPanel(ctx, cx - 178, py + 388, 356, 48, 10, '#2e1d0f', COLORS.gold, 5);
+  ctx.fillStyle = COLORS.gold; ctx.font = F_BOLD(18); ctx.fillText('[R] / [ENTER]  INSTANT RETRY', cx, py + 419);
   ctx.restore();
 }

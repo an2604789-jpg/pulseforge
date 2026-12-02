@@ -9,6 +9,13 @@ export function capEffects() {
   if (G.rings.length > 24) G.rings.splice(0, G.rings.length - 24);
   if (G.beams.length > 4) G.beams.splice(0, G.beams.length - 4);
   if (G.slams.length > 4) G.slams.splice(0, G.slams.length - 4);
+  if (G.decals.length > 16) G.decals.splice(0, G.decals.length - 16);
+  if (G.texts.length > 26) G.texts.splice(0, G.texts.length - 26);
+}
+
+export function scorch(x, y, radius, heat = 1) {
+  G.decals.push({ x, y, r: radius, heat, rot: rand(0, Math.PI * 2), life: 14, max: 14 });
+  capEffects();
 }
 
 export function burst(x, y, color, count, speed, life, size) {
@@ -46,6 +53,7 @@ export function explodeEnemy(e) {
   }
   ring(e.x, e.y, def.color, big ? 120 : 52, 0.35);
   ring(e.x, e.y, '#ffffff', big ? 74 : 34, 0.22);
+  scorch(e.x, e.y, big ? 44 : 21, big ? 1.2 : 0.7);
   G.warps.push({ x: e.x, y: e.y, t: 0, amp: big ? 26 : 12 });
   capEffects();
   G.shake = Math.min(14, G.shake + (big ? 7 : 2.2));

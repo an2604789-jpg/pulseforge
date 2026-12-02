@@ -13,10 +13,10 @@ Pick one of three Forge Mechs (**SPARK**, **ANVIL**, or **EMBER**), each with a 
 ## Systems
 
 - 3 playable Forge Mechs (`pilots.js`): **SPARK** (Arc Surge chain lightning), **ANVIL** (Slag Nova shockwave), **EMBER** (Forge Beam rail)
-- 9 forge-themed enemy types (`SLAG IMP`, `SPARK WASP`, `CHAIN VIPER`, `RIVET TURRET`, `ORE SPLITTER`, `ANVIL LANCER`, `ORE SHARD`, `BOILER COLOSSUS`, `THE WARDEN`) + crowned elites
+- 3 baked Comic-Foundry Sectors (`config.js` / `arena-fx.js`): **SMELTING DECK**, **ARC REACTOR BAY**, and **WARDEN CRUCIBLE** with diagonal blast-shutter map transition animations (`drawSectorTransition`) and battle scorch decals
+- 9 handcrafted 2.5D forge enemies (`SLAG IMP`, `SPARK WASP`, `CHAIN VIPER`, `RIVET TURRET`, `ORE SPLITTER`, `ANVIL LANCER`, `ORE SHARD`, `BOILER COLOSSUS`, `THE WARDEN`) + crowned elites
 - Interactive arena hazards (`hazards.js`): shootable explosive slag barrels and timed forge vents with floor warnings
 - Clear cause-of-death telemetry + lethal hit marker + zero-delay `[R]` instant retry
-- Obsidian foundry arena grid warped by explosions, nearest-threat indicator arc, and combo-heated ship cores
 
 ## Controls
 

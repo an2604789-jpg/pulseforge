@@ -195,6 +195,13 @@ export class AudioEngine {
     this._filteredNoise({ filter: 'lowpass', freq: 720, dur: 0.40, vol: 0.30 });
   }
 
+  gateShift() {
+    if (!this.ctx || this.muted) return;
+    this._filteredNoise({ filter: 'bandpass', freq: 920, q: 1.5, dur: 0.26, vol: 0.24 });
+    this._voice({ wave: 'sine', f0: 165, f1: 48, dur: 0.28, vol: 0.34, delay: 0.14 });
+    this._voice({ wave: 'triangle', f0: 640, f1: 420, dur: 0.16, vol: 0.14, delay: 0.24 });
+  }
+
   pickup() {
     if (!this.ctx || this.muted) return;
     this._voice({ wave: 'sine', f0: 680, dur: 0.08, vol: 0.15 });

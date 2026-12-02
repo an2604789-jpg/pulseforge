@@ -157,3 +157,28 @@ export const COLORS = {
 
 // Wave hue drift for the nebula backdrop (degrees, cycled).
 export const WAVE_HUES = [232, 262, 200, 286, 176, 318, 214, 246];
+
+// Three distinct foundry sectors cycled across waves and boss chambers.
+export const SECTORS = {
+  smelt: {
+    id: 'smelt', code: 'SECTOR I', name: 'SMELTING DECK',
+    slabRgb: [28, 23, 34], trenchLo: '#59140e', trenchMid: '#b53a14', trenchHi: '#e08e2c',
+    accent: '#ff9d3b', stripe: '#f2b729', rim: '#614858', halftone: 'rgba(255,157,59,0.13)',
+  },
+  reactor: {
+    id: 'reactor', code: 'SECTOR II', name: 'ARC REACTOR BAY',
+    slabRgb: [19, 28, 42], trenchLo: '#09314a', trenchMid: '#158da8', trenchHi: '#6ed8eb',
+    accent: '#46f0ff', stripe: '#ffd94d', rim: '#3b5875', halftone: 'rgba(70,240,255,0.13)',
+  },
+  crucible: {
+    id: 'crucible', code: 'SECTOR III', name: 'WARDEN CRUCIBLE',
+    slabRgb: [30, 17, 25], trenchLo: '#4a0918', trenchMid: '#9e1938', trenchHi: '#d4743b',
+    accent: '#ff3b6b', stripe: '#ff4d6d', rim: '#6b3248', halftone: 'rgba(255,59,107,0.15)',
+  },
+};
+
+export function sectorForWave(wave) {
+  const w = Math.max(1, wave || 1);
+  if (w % WAVE.bossEvery === 0) return 'crucible';
+  return ((w - 1) % 4) >= 2 ? 'reactor' : 'smelt';
+}

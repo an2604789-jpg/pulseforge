@@ -1,11 +1,11 @@
 // Screenshot staging and the title attract-mode demo. Both reuse the live
 // simulation so captured frames show real gameplay states.
-import { W, H, COLORS, ARENA_B } from './config.js';
+import { W, H, COLORS, ARENA_B, sectorForWave } from './config.js';
 import { G, clamp, dist2 } from './state.js';
 import { resetGame } from './run.js';
 import { update } from './update.js';
 import { spawnEnemy } from './enemies.js';
-import { burst, ring } from './effects.js';
+import { burst, ring, scorch } from './effects.js';
 import { OVERCLOCKS } from './combat.js';
 import { usePilotSkill } from './pilots.js';
 
@@ -34,6 +34,7 @@ export function stageShot(kind) {
     G.autopilot = false;
     G.player.invuln = 2.2;
     G.texts = []; G.score = 0; G.combo = 0; G.comboTimer = 0; G.state = 'title';
+    G.sectorId = 'smelt'; G.gateT = 0;
     G.hiScore = 68930;
     return;
   }
@@ -41,8 +42,20 @@ export function stageShot(kind) {
   G.state = 'playing';
   G.waveState = 'fighting';
 
+  if (kind === 'gate') {
+    G.wave = 3;
+    G.waveState = 'banner'; G.banner = ''; G.bannerTimer = 2.0;
+    G.score = 18400; G.combo = 24; G.comboTimer = 2.2; G.peakMult = 5;
+    G.prevSectorId = 'smelt'; G.sectorId = 'reactor'; G.gateT = G.gateMax * 0.72;
+    G.player.weapon = 3; G.player.hp = Math.min(G.player.maxHp, 82); G.lives = 2;
+    G.flashTimer = 0; G.flashText = '';
+    G.autopilot = false;
+    return;
+  }
+
   if (kind === 'play') {
     G.wave = 6;
+    G.sectorId = sectorForWave(G.wave); G.gateT = 0;
     G.score = 54200; G.combo = 54; G.comboTimer = 2.6; G.peakMult = 8; G.kills = 88; G.grazes = 18;
     G.runStats.damageMul = 1.56; G.runStats.pierce = 1; G.runStats.trailBlaze = true; G.runStats.skillTier = 1;
     G.player.x = W / 2; G.player.y = H * 0.62;
@@ -65,6 +78,7 @@ export function stageShot(kind) {
     G.pickups.push({ x: 675, y: 325, vx: 0, vy: 0, kind: 'star', life: 9, t: 2 });
   } else if (kind === 'boss') {
     G.wave = 5;
+    G.sectorId = sectorForWave(G.wave); G.gateT = 0;
     G.score = 47200; G.combo = 34; G.comboTimer = 2.7; G.peakMult = 6; G.kills = 96; G.grazes = 24;
     G.runStats.damageMul = 1.65; G.runStats.pierce = 1; G.runStats.trailBlaze = true; G.runStats.skillTier = 1;
     G.player.weapon = 4; G.player.hp = 64; G.player.bombs = 2; G.lives = 1; G.player.shield = true;
@@ -75,6 +89,7 @@ export function stageShot(kind) {
     spawnEnemy('dart'); spawnEnemy('shooter'); spawnEnemy('lancer');
   } else if (kind === 'choice') {
     G.wave = 4;
+    G.sectorId = sectorForWave(G.wave); G.gateT = 0;
     G.score = 27400; G.combo = 38; G.comboTimer = 2.4; G.peakMult = 5; G.kills = 61; G.grazes = 19;
     G.player.x = W / 2; G.player.y = H * 0.80;
     G.player.weapon = 4; G.player.hp = 112; G.player.maxHp = 130; G.player.bombs = 3; G.lives = 2;
@@ -92,6 +107,7 @@ export function stageShot(kind) {
     return;
   } else if (kind === 'gameover') {
     G.wave = 5;
+    G.sectorId = sectorForWave(G.wave); G.gateT = 0;
     G.score = 68930; G.hiScore = 68930; G.combo = 0; G.peakMult = 7; G.kills = 96; G.grazes = 28;
     G.shotsFired = 1120; G.shotsHit = 812;
     G.runStats.damageMul = 1.48; G.runStats.pierce = 1; G.runStats.trailBlaze = true; G.runStats.skillTier = 1;
@@ -115,6 +131,7 @@ export function stageShot(kind) {
     burst(835, 310, '#ff4d6d', 28, 300, 0.7, 3.0);
     burst(835, 310, '#ffffff', 12, 180, 0.4, 2.2);
     ring(835, 310, '#ff4d6d', 86, 0.45);
+    scorch(835, 310, 42, 1.3);
     G.warps.push({ x: 835, y: 310, t: 0.1, amp: 22 });
     G.deathCause = { label: 'WARDEN NEEDLE SALVO', x: 835, y: 310, kind: 'bullet' };
     G.autopilot = false;
@@ -176,6 +193,9 @@ export function stageShot(kind) {
     for (const e of G.enemies) {
       if (dist2(e.x, e.y, G.player.x, G.player.y - 44) < 82 * 82) e.x += e.x < G.player.x ? -96 : 96;
     }
+    for (const b of G.barrels) b.flash = 0;
+    scorch(760, 170, 32, 1.1);
+    scorch(720, 470, 28, 1.0);
     G.flashTimer = 0;
     G.flashText = '';
     G.player.fireCd = 0.45;
@@ -193,6 +213,8 @@ export function stageShot(kind) {
     G.player.x = W / 2; G.player.y = 485; G.player.vx = 0; G.player.vy = 0;
     G.player.angle = -Math.PI / 2; G.player.dead = false; G.player.hp = 64; G.player.invuln = 2.2; G.player.shield = true; G.player.skillCd = 0;
     usePilotSkill();
+    for (const bm of G.beams) if (bm.owner === 'player') bm.hitTick = 1.5;
+    G.bullets = G.bullets.filter((b) => Math.abs(b.x - W / 2) > 95);
     if (G.bossRef) {
       G.bossRef.x = W / 2; G.bossRef.y = 195;
       G.bossRef.hp = Math.round(G.bossRef.maxHp * 0.28);
@@ -202,11 +224,16 @@ export function stageShot(kind) {
       G.slams = [{ x: 245, y: 415, r: 92, warnT: 0.35, maxWarn: 0.85, blastT: 0.35, maxBlast: 0.35, done: false }];
       G.beams.push({ owner: 'boss', x: W / 2, y: 195, angle: 0.56, sweepRate: 0.95, len: 640, width: 22, warnT: 0.45, maxWarn: 0.85, life: 1.05, max: 1.05, color: '#ff3b5c', hitTick: 0 });
     }
+    for (const b of G.barrels) b.flash = 0;
+    scorch(245, 415, 36, 1.1);
     G.flashTimer = 0;
+    G.flashText = '';
+    G.player.fireCd = 0.45;
     burst(W / 2, 240, '#ff9d4d', 18, 220, 0.4, 2.4);
     G.ebullets = G.ebullets.filter((b) => dist2(b.x, b.y, G.player.x, G.player.y) > 68 * 68);
     G.ebullets.push({ x: G.player.x + 68, y: G.player.y - 42, vx: -90, vy: 110, life: 4, grazed: false });
     G.texts = G.texts.filter((tx) => dist2(tx.x, tx.y, G.player.x, G.player.y) > 95 * 95);
+    G.texts.push({ x: W / 2 + 78, y: 175, vy: -36, life: 0.65, max: 0.65, str: '24!', color: '#ff9d3b', size: 18 });
   }
 
   if (kind === 'play' || kind === 'boss') {

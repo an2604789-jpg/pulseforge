@@ -1,19 +1,32 @@
-// Wave composition and spawn queue construction.
-import { WAVE } from './config.js';
+// Wave composition, foundry sector switching, and spawn queue construction.
+import { WAVE, SECTORS, sectorForWave } from './config.js';
 import { G, randInt } from './state.js';
 import { spawnWaveHazards } from './hazards.js';
 
 export function nextWave() {
   G.wave++;
+  const nextSec = sectorForWave(G.wave);
+  if (G.wave > 1) {
+    G.prevSectorId = G.sectorId;
+    G.sectorId = nextSec;
+    G.gateT = G.gateMax;
+    G.decals = [];
+    G.audio.gateShift?.();
+  } else {
+    G.sectorId = nextSec;
+    G.prevSectorId = nextSec;
+    G.gateT = 0;
+  }
+  const sec = SECTORS[G.sectorId];
   G.waveState = 'banner';
-  G.bannerTimer = 1.6;
+  G.bannerTimer = 1.65;
   G.spawnQueue = [];
   if (G.wave % WAVE.bossEvery === 0) {
-    G.banner = `WAVE ${G.wave} — WARDEN INBOUND`;
+    G.banner = `WAVE ${G.wave} · ${sec.name}`;
     G.spawnQueue.push('boss');
     G.audio.bossAlarm();
   } else {
-    G.banner = `WAVE ${G.wave}`;
+    G.banner = `WAVE ${G.wave} · ${sec.name}`;
     let budget = WAVE.baseBudget + WAVE.budgetPerWave * (G.wave - 1);
     const pool = Object.keys(WAVE.costs).filter((t) => WAVE.unlock[t] <= G.wave);
     while (budget >= 1) {
