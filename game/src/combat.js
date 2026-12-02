@@ -4,6 +4,8 @@ import { G, rand, randInt, rng, dist2, comboMultiplier, addScore, flash, newPlay
 import { burst, ring, explodeEnemy } from './effects.js';
 import { spawnEnemy } from './enemies.js';
 import { nextWave } from './waves.js';
+import { getPilot } from './pilots.js';
+import { damageBarrel } from './hazards.js';
 
 export const OVERCLOCKS = [
   { id: 'firepower', name: 'FIREPOWER', desc: '+25% bullet damage', apply() { G.runStats.damageMul *= 1.25; } },
@@ -11,10 +13,12 @@ export const OVERCLOCKS = [
   { id: 'plating', name: 'PLATING', desc: '+20 max hull, repair 20', apply() { G.runStats.maxHpBonus += 20; G.player.maxHp += 20; G.player.hp = Math.min(G.player.maxHp, G.player.hp + 20); } },
   { id: 'arsenal', name: 'ARSENAL', desc: 'weapon up (or +250 pts)', apply() { if (G.player.weapon < 5) G.player.weapon++; else addScore(250, G.player.x, G.player.y - 24); } },
   { id: 'ordnance', name: 'ORDNANCE', desc: '+1 bomb, shield up', apply() { G.player.bombs = Math.min(PLAYER.maxBombs, G.player.bombs + 1); G.player.shield = true; } },
-  // Mechanism cards: these change how the run plays, not just its numbers.
+  // Mechanism and skill-upgrade cards: these reshape how the run plays.
   { id: 'piercing', name: 'PIERCING ROUNDS', desc: 'bullets pierce +1 enemy', apply() { G.runStats.pierce += 1; } },
   { id: 'trailblaze', name: 'TRAIL BLAZE', desc: 'dash leaves burning trail', apply() { G.runStats.trailBlaze = true; } },
   { id: 'grazecharge', name: 'GRAZE CHARGE', desc: 'every 8 grazes: +1 bomb', apply() { G.runStats.grazeCharge = true; } },
+  { id: 'skillboost', name: 'CORE OVERDRIVE', desc: 'skill +1 tier, -20% cooldown', tag: 'SKILL', apply() { G.runStats.skillTier += 1; G.runStats.skillCdMul = Math.max(0.4, G.runStats.skillCdMul * 0.8); G.player.skillCdMax = getPilot(G.pilotId).skillCd * G.runStats.skillCdMul; } },
+  { id: 'slagdet', name: 'SLAG SYNERGY', desc: '+15% dmg & skill +1 tier', tag: 'SKILL', apply() { G.runStats.damageMul *= 1.15; G.runStats.skillTier += 1; } },
 ];
 
 export function offerOverclock() {
@@ -101,6 +105,11 @@ export function useBomb() {
       damageEnemy(e, PLAYER.bombDamage);
     }
   }
+  for (const br of G.barrels) {
+    if (!br.dead && dist2(br.x, br.y, G.player.x, G.player.y) < PLAYER.bombRadius * PLAYER.bombRadius) {
+      damageBarrel(br, PLAYER.bombDamage);
+    }
+  }
   G.ebullets = G.ebullets.filter((b) => dist2(b.x, b.y, G.player.x, G.player.y) > PLAYER.bombRadius * PLAYER.bombRadius);
 }
 
@@ -139,8 +148,13 @@ export function damageEnemy(e, dmg, knockback = true) {
   }
 }
 
-export function hurtPlayer(dmg) {
+export function recordDeathCause(label, x = G.player.x, y = G.player.y, kind = 'hazard') {
+  G.deathCause = { label, x, y, kind };
+}
+
+export function hurtPlayer(dmg, causeLabel = 'ENEMY FIRE', srcX = G.player.x, srcY = G.player.y, srcKind = 'bullet') {
   if (G.player.invuln > 0 || G.player.dashT > 0 || G.player.dead) return;
+  recordDeathCause(causeLabel, srcX, srcY, srcKind);
   if (G.player.shield) {
     G.player.shield = false;
     G.player.invuln = PLAYER.invulnAfterHit;
@@ -166,10 +180,13 @@ export function killPlayer() {
   G.shake = 18;
   G.lives--;
   if (G.lives < 0) {
+    if (!G.autopilot && G.score > G.hiScore) {
+      G.hiScore = G.score;
+      try { localStorage.setItem('pulseforge-hiscore', String(G.hiScore)); } catch { /* storage unavailable */ }
+    }
     G.state = 'gameover';
     G.audio.gameOver();
     G.audio.stopMusic();
-    if (G.state === 'playing' && G.score > G.hiScore) { G.hiScore = G.score; try { localStorage.setItem('pulseforge-hiscore', String(G.hiScore)); } catch { /* storage unavailable */ } }
   } else {
     G.player.dead = true;
     G.player.respawnT = 1.1;
@@ -184,5 +201,5 @@ export function respawnPlayer() {
   G.player.weapon = keepWeapon;
   G.player.bombs = bombs;
   G.player.invuln = 2.2;
-  ring(G.player.x, G.player.y, COLORS.player, 80, 0.4);
+  ring(G.player.x, G.player.y, getPilot(G.pilotId).color, 80, 0.4);
 }

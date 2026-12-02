@@ -8,24 +8,28 @@ PULSEFORGE is a forge-themed twin-stick arena shooter about trading risk for sco
 
 ## The loop
 
-Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. Grazing enemy fire scores points and refreshes the combo timer, and dash-grazes pay double — the game rewards threading through bullet patterns instead of hiding from them. Clear a wave and you draft one of three OVERCLOCKS; the bonuses stack multiplicatively for the rest of the run, so each run becomes a build. Every fifth wave, the Warden arrives with three phases of radial fire and summoned minions.
+Pick one of three Forge Mechs (**SPARK**, **ANVIL**, or **EMBER**), each with a distinct active skill (`Q`), and fight across escalating waves where enemy HP, damage, speed and fire cadence scale with threat tiers. Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. Clear a wave and draft one of three OVERCLOCKS — including skill upgrades — that stack across the run. Every fifth wave, the Warden arrives with three phases, radial/spiral/needle salvos, telegraphed hammer slams, and a Phase-3 lava sweep.
 
 ## Systems
 
-- 9 enemy types with distinct roles (pressure, snaking darts, wide-orbit weavers, ranged shooters, splitters, telegraphed lancers, tanks, the Warden), plus crowned elite variants that always drop a pickup
-- Fair telegraphs everywhere: enemies spawn harmless, lancers lock a visible dash line, shooters and the boss charge before firing
-- Weapon levels 1–5, six pickup kinds, nova bombs, dash i-frames, graze scoring
-- A reactive arena grid warped by explosions, and a ship core that heats from cyan to white-hot as the combo climbs
+- 3 playable Forge Mechs (`pilots.js`): **SPARK** (Arc Surge chain lightning), **ANVIL** (Slag Nova shockwave), **EMBER** (Forge Beam rail)
+- 9 forge-themed enemy types (`SLAG IMP`, `SPARK WASP`, `CHAIN VIPER`, `RIVET TURRET`, `ORE SPLITTER`, `ANVIL LANCER`, `ORE SHARD`, `BOILER COLOSSUS`, `THE WARDEN`) + crowned elites
+- Interactive arena hazards (`hazards.js`): shootable explosive slag barrels and timed forge vents with floor warnings
+- Clear cause-of-death telemetry + lethal hit marker + zero-delay `[R]` instant retry
+- Obsidian foundry arena grid warped by explosions, nearest-threat indicator arc, and combo-heated ship cores
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
+| `1` / `2` / `3` (title) | Select Forge Mech (`SPARK` / `ANVIL` / `EMBER`) |
 | WASD / arrows | Move |
 | Mouse | Aim, hold click (or J) to fire |
 | SPACE / Shift | Dash (brief invulnerability) |
+| Q / F | Trigger Mech Active Skill |
 | E / K / right-click | Nova bomb |
 | 1 / 2 / 3 or click card | Choose an overclock |
+| R | Instant restart |
 | P / Esc | Pause |
 | M | Mute |
 | Enter | Start / restart |
@@ -34,12 +38,15 @@ Kills and grazes feed your combo multiplier (up to x8); taking a hit halves it. 
 
 - `game/src/main.js` — bootstrap, input and the frame loop
 - `game/src/state.js` — shared run state (`G`) and deterministic helpers
-- `game/src/run.js` / `waves.js` — run lifecycle and wave queues
-- `game/src/combat.js` / `enemies.js` / `player.js` / `update.js` — simulation rules and AI
-- `game/src/render.js` / `hud.js` / `effects.js` — arena, screens and feedback effects
-- `game/src/shots.js` — screenshot staging and title attract mode
-- `game/src/config.js` — all tuning: player, weapons, combo, enemies, waves, colors
-- `game/src/audio.js` — synthesized sound effects and adaptive music (no audio files)
+- `game/src/pilots.js` — 3 forge mechs and active skills (`arcSurge`, `slagNova`, `forgeBeam`)
+- `game/src/hazards.js` — explosive slag barrels and warning forge vents
+- `game/src/run.js` / `waves.js` — run lifecycle, instant retry, and wave queues
+- `game/src/combat.js` / `enemies.js` / `player.js` / `update.js` — simulation rules, boss patterns, death telemetry, and AI
+- `game/src/arena-fx.js` / `sprites.js` / `render.js` — obsidian foundry floor, glow sprite cache, silhouettes & telegraphs
+- `game/src/hud.js` / `hud-screens.js` / `effects.js` — battle HUD, pilot select, overclock draft, game-over report & particles
+- `game/src/shots.js` — screenshot staging (`play`, `boss`, `choice`, `gameover`, `title`) and attract mode
+- `game/src/config.js` — tuning, `waveScaling`, enemy titles, boss attack constants, and palette
+- `game/src/audio.js` — procedural foundry synthesizer & adaptive sequencer (no audio files)
 
 ## Run it
 

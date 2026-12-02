@@ -10,13 +10,15 @@
 // M mutes, ENTER starts. Screenshot scenes reuse the live update/render path.
 //
 // Module map: state.js owns G and deterministic helpers; run.js/waves.js own
-// lifecycle and wave queues; combat.js/enemies.js/player.js/update.js own the
-// simulation; render.js/hud.js draw it; shots.js stages screenshot scenes.
+// lifecycle and wave queues; combat.js/enemies.js/player.js/hazards.js/update.js
+// own the simulation; arena-fx.js/sprites.js/render.js/hud.js/hud-screens.js
+// draw it cleanly without circular dependencies; shots.js stages screenshot scenes.
 
 import { W, H } from './config.js';
 import { G, SHOT, rand, clamp, flash } from './state.js';
 import { AudioEngine } from './audio.js';
-import { onPrimaryAction, togglePause } from './run.js';
+import { onPrimaryAction, instantRestart, togglePause } from './run.js';
+import { PILOT_ORDER, selectPilot } from './pilots.js';
 import { chooseOverclock } from './combat.js';
 import { spawnEnemy } from './enemies.js';
 import { update } from './update.js';
@@ -43,6 +45,17 @@ function canvasPos(e) {
 G.canvas.addEventListener('mousemove', (e) => { const p = canvasPos(e); G.mouse.x = p.x; G.mouse.y = p.y; });
 G.canvas.addEventListener('mousedown', (e) => {
   if (G.state === 'playing' || G.state === 'paused') G.audio.ensure();
+  if (e.button === 0 && G.state === 'title') {
+    const p = canvasPos(e);
+    for (let i = 0; i < PILOT_ORDER.length; i++) {
+      const x = W / 2 + (i - 1) * 232 - 108;
+      const y = 286;
+      if (p.x >= x && p.x <= x + 216 && p.y >= y && p.y <= y + 120) {
+        selectPilot(PILOT_ORDER[i]);
+        return;
+      }
+    }
+  }
   if (e.button === 0) {
     if (G.state === 'paused') { G.mouse.down = false; onPrimaryAction(); return; }
     G.mouse.down = true; onPrimaryAction();
@@ -65,8 +78,11 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   if (G.state === 'playing' || G.state === 'paused') G.audio.ensure();
+  if (G.state === 'title' && ['1', '2', '3'].includes(k)) selectPilot(PILOT_ORDER[Number(k) - 1]);
   if (G.state === 'playing' && (k === ' ' || k === 'shift')) G.dashQueued = true;
   if (G.state === 'playing' && (k === 'e' || k === 'k')) G.bombQueued = true;
+  if (G.state === 'playing' && (k === 'q' || k === 'f')) G.skillQueued = true;
+  if ((G.state === 'gameover' || G.state === 'playing' || G.state === 'paused') && k === 'r') instantRestart();
   if (k === 'm') { G.audio.toggleMute(); flash(G.audio.muted ? 'SOUND OFF' : 'SOUND ON'); }
   if (k === 'p' || k === 'escape') togglePause();
   if (k === 'enter') onPrimaryAction();

@@ -2,9 +2,13 @@
 import { ENEMIES } from './config.js';
 import { G, rand } from './state.js';
 
-function capEffects() {
+export function capEffects() {
   if (G.particles.length > 260) G.particles.splice(0, G.particles.length - 260);
   if (G.warps.length > 6) G.warps.splice(0, G.warps.length - 6);
+  if (G.arcs.length > 24) G.arcs.splice(0, G.arcs.length - 24);
+  if (G.rings.length > 24) G.rings.splice(0, G.rings.length - 24);
+  if (G.beams.length > 4) G.beams.splice(0, G.beams.length - 4);
+  if (G.slams.length > 4) G.slams.splice(0, G.slams.length - 4);
 }
 
 export function burst(x, y, color, count, speed, life, size) {
@@ -22,6 +26,7 @@ export function burst(x, y, color, count, speed, life, size) {
 
 export function ring(x, y, color, maxR, life) {
   G.rings.push({ x, y, color, r: 6, maxR, life, max: life });
+  capEffects();
 }
 
 export function explodeEnemy(e) {

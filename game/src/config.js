@@ -62,6 +62,58 @@ export const ENEMIES = {
   boss:    { hp: 340, speed: 46, radius: 44, score: 5000, damage: 26, color: '#ff2e88', sides: 9 },
 };
 
+export const ENEMY_NAMES = {
+  chaser: 'SLAG IMP',
+  dart: 'SPARK WASP',
+  weaver: 'CHAIN VIPER',
+  shooter: 'RIVET TURRET',
+  splitter: 'ORE SPLITTER',
+  lancer: 'ANVIL LANCER',
+  mini: 'ORE SHARD',
+  tank: 'BOILER COLOSSUS',
+  boss: 'THE WARDEN',
+};
+
+export const SCALING = {
+  hpPerWave: 0.09,
+  dmgPerWave: 0.05,
+  maxDmgMul: 1.75,
+  bulletSpeedPerWave: 0.035,
+  maxBulletSpeedMul: 1.42,
+  fireRatePerWave: 0.035,
+  maxFireRateMul: 1.48,
+  tierEvery: 3,
+};
+
+export function waveScaling(wave) {
+  const w = Math.max(1, wave || 1);
+  return {
+    hpMul: 1 + (w - 1) * SCALING.hpPerWave,
+    dmgMul: Math.min(SCALING.maxDmgMul, 1 + (w - 1) * SCALING.dmgPerWave),
+    bulletSpeedMul: Math.min(SCALING.maxBulletSpeedMul, 1 + (w - 1) * SCALING.bulletSpeedPerWave),
+    fireRateMul: Math.min(SCALING.maxFireRateMul, 1 + (w - 1) * SCALING.fireRatePerWave),
+    tier: 1 + Math.floor((w - 1) / SCALING.tierEvery),
+  };
+}
+
+export const BOSS_ATTACKS = {
+  slamCooldown: 5.4,
+  slamInitCd: 3.5,
+  slamWarn: 0.85,
+  slamBlast: 0.35,
+  slamRadius: 92,
+  slamDamage: 18,
+  slamProjectiles: 10,
+  sweepCooldown: 6.4,
+  sweepInitCd: 4.5,
+  sweepWarn: 0.85,
+  sweepLife: 1.05,
+  sweepLen: 640,
+  sweepWidth: 22,
+  sweepRate: 0.95,
+  sweepDamage: 16,
+};
+
 // Wave budget: points spent on spawns. Composition unlocks as waves rise.
 export const WAVE = {
   baseBudget: 10,

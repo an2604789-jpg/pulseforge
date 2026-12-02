@@ -1,6 +1,7 @@
 // Wave composition and spawn queue construction.
 import { WAVE } from './config.js';
 import { G, randInt } from './state.js';
+import { spawnWaveHazards } from './hazards.js';
 
 export function nextWave() {
   G.wave++;
@@ -28,5 +29,6 @@ export function nextWave() {
       [G.spawnQueue[i], G.spawnQueue[j]] = [G.spawnQueue[j], G.spawnQueue[i]];
     }
   }
+  spawnWaveHazards(G.wave);
   G.spawnTimer = 0.4;
 }

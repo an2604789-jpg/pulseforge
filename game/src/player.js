@@ -3,6 +3,7 @@ import { W, H, PLAYER, WEAPONS, COLORS, ARENA, ARENA_B } from './config.js';
 import { G, rand, clamp, dist2, rng } from './state.js';
 import { burst } from './effects.js';
 import { fireBullets, useBomb, damageEnemy, respawnPlayer } from './combat.js';
+import { getPilot, usePilotSkill } from './pilots.js';
 
 export function updatePlayer(dt) {
   if (G.player.dead) {
@@ -29,6 +30,7 @@ export function updatePlayer(dt) {
   G.player.angle = Math.atan2(G.mouse.y - G.player.y, G.mouse.x - G.player.x);
 
   G.player.dashCd = Math.max(0, G.player.dashCd - dt);
+  G.player.skillCd = Math.max(0, G.player.skillCd - dt);
   G.player.invuln = Math.max(0, G.player.invuln - dt);
   G.player.magnetT = Math.max(0, G.player.magnetT - dt);
   G.player.fireCd = Math.max(0, G.player.fireCd - dt);
@@ -44,14 +46,15 @@ export function updatePlayer(dt) {
       G.player.vx = dx * PLAYER.dashSpeed;
       G.player.vy = dy * PLAYER.dashSpeed;
       G.audio.dash();
-      burst(G.player.x, G.player.y, COLORS.player, 8, 120, 0.3, 2);
+      burst(G.player.x, G.player.y, getPilot(G.pilotId).color, 8, 120, 0.3, 2);
     }
   }
   if (G.bombQueued) { G.bombQueued = false; useBomb(); }
+  if (G.skillQueued) { G.skillQueued = false; usePilotSkill(); }
 
   if (G.player.dashT > 0) {
     G.player.dashT -= dt;
-    G.particles.push({ x: G.player.x, y: G.player.y, vx: -G.player.vx * 0.12, vy: -G.player.vy * 0.12, life: 0.28, max: 0.28, color: COLORS.player, size: 5, drag: 1 });
+    G.particles.push({ x: G.player.x, y: G.player.y, vx: -G.player.vx * 0.12, vy: -G.player.vy * 0.12, life: 0.28, max: 0.28, color: getPilot(G.pilotId).color, size: 5, drag: 1 });
   } else {
     G.player.vx += (mx / len) * PLAYER.accel * dt;
     G.player.vy += (my / len) * PLAYER.accel * dt;

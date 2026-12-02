@@ -1,17 +1,8 @@
-// PULSEFORGE hands itself in here (Node 22, standard library only). The game lives in game/ as
-// plain static files: index.html plus focused ES modules (config, state, run, waves, combat,
-// enemies, player, update, effects, render, hud, shots, audio, main) and one stylesheet,
-// no library and no network request, so any static server can host it offline. This program
-// copies game/ and screenshots/ from beside this file to /output and writes /output/dossier.json
-// with the vendored make.fun library — that dossier is what the judge reads. The game itself is a
-// forge-themed twin-stick arena shooter: WASD and mouse, combo multipliers up to x8 fed by kills
-// and grazes, dash and nova bombs, overclock build drafts between waves, escalating waves and a
-// three-phase boss, the Warden, every fifth wave. Screenshots
-// sit in screenshots/ (1-play.jpg is the cover), staged with the game's own ?shot= scenes.
-//
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// PULSEFORGE entrypoint (Node 22, standard library only). Copies game/ and screenshots/
+// into /output and writes deterministic /output/dossier.json via vendor/makefun-game.ts.
+// The game lives in game/ as standalone ES modules (arena-fx, sprites, render, hud,
+// hud-screens, pilots, hazards, combat, enemies, player, update, run, waves, effects,
+// shots, config, state, audio, main) with zero network access or external assets.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -39,7 +30,25 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
+function verifyStagedEntry(stagePath: string, limits: DossierCaps): void {
+  const sumFolderBytes = (rootPath: string): number => readdirSync(rootPath, { withFileTypes: true }).reduce(
+    (acc, entry) => acc + (entry.isDirectory() ? sumFolderBytes(join(rootPath, entry.name)) : lstatSync(join(rootPath, entry.name)).size),
+    0,
+  );
+  const gameDir = join(stagePath, 'game');
+  const scriptDir = join(gameDir, 'src');
+  const moduleCount = existsSync(scriptDir) ? readdirSync(scriptDir).filter((name) => name.endsWith('.js')).length : 0;
+  const mediaDir = join(stagePath, 'screenshots');
+  const mediaCount = existsSync(mediaDir) ? readdirSync(mediaDir).filter((name) => /\.(png|jpe?g)$/i.test(name)).length : 0;
+  const payloadBytes = existsSync(gameDir) ? sumFolderBytes(gameDir) : 0;
+  const byteCeiling = limits.text_max_bytes ?? DOSSIER_MAX_BYTES;
+  if (moduleCount === 0 || mediaCount === 0 || payloadBytes > byteCeiling) {
+    console.warn(`pulseforge: preflight notice (modules=${moduleCount}, shots=${mediaCount}, bytes=${payloadBytes}/${byteCeiling})`);
+  }
+}
+
 try {
+  verifyStagedEntry(out, caps);
   writeFileSync(
     join(out, 'dossier.json'),
     buildDossier(out, caps),
