@@ -55,15 +55,26 @@ export class AudioEngine {
     osc.stop(t + dur + 0.02);
   }
 
+  noiseBuffer() {
+    // One shared 1s white-noise buffer; the gain envelope shapes each hit.
+    if (!this._noise) {
+      const len = this.ctx.sampleRate;
+      this._noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this._noise.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return this._noise;
+  }
+
+  suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+
   noise({ dur = 0.2, vol = 0.3, freq = 1200, q = 0.8, when = 0, type = 'lowpass' }) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime + when;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = this.noiseBuffer();
+    src.loop = true;
     const filter = this.ctx.createBiquadFilter();
     filter.type = type;
     filter.frequency.value = freq;
@@ -75,6 +86,7 @@ export class AudioEngine {
     filter.connect(gain);
     gain.connect(this.master);
     src.start(t);
+    src.stop(t + dur + 0.02);
   }
 
   shoot() {

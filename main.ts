@@ -3,8 +3,9 @@
 // no library and no network request, so any static server can host it offline. This program
 // copies game/ and screenshots/ from beside this file to /output and writes /output/dossier.json
 // with the vendored make.fun library — that dossier is what the judge reads. The game itself is a
-// neon twin-stick arena shooter: WASD and mouse, combo multipliers up to x8, graze bonuses,
-// dash and nova bombs, escalating waves and a boss, the Warden, every fifth wave. Screenshots
+// forge-themed twin-stick arena shooter: WASD and mouse, combo multipliers up to x8 fed by kills
+// and grazes, dash and nova bombs, overclock build drafts between waves, escalating waves and a
+// three-phase boss, the Warden, every fifth wave. Screenshots
 // sit in screenshots/ (1-play.jpg is the cover), staged with the game's own ?shot= scenes.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.

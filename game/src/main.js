@@ -14,6 +14,9 @@ import { AudioEngine } from './audio.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+// Playfield bounds: HUD lives outside this rect, entities are clipped to it.
+const ARENA = { x: 12, y: 48, w: W - 24, h: H - 90 };
+const ARENA_B = ARENA.y + ARENA.h;
 const params = new URLSearchParams(location.search);
 const SHOT = params.get('shot'); // title | play | boss | over — staged scenes for screenshots
 if (SHOT) {
@@ -46,7 +49,7 @@ const audio = new AudioEngine();
 
 // ---- input ---------------------------------------------------------------
 const keys = new Set();
-const mouse = { x: W / 2, y: H / 3, down: false, rdown: false };
+const mouse = { x: W / 2, y: H / 3, down: false };
 let dashQueued = false;
 let bombQueued = false;
 
@@ -58,11 +61,18 @@ canvas.addEventListener('mousemove', (e) => { const p = canvasPos(e); mouse.x = 
 canvas.addEventListener('mousedown', (e) => {
   audio.ensure();
   if (e.button === 0) { mouse.down = true; onPrimaryAction(); }
-  if (e.button === 2) { mouse.rdown = true; bombQueued = true; }
+  if (e.button === 2) bombQueued = true;
+  if (e.button === 0 && waveState === 'choice') { // click an overclock card
+    const p = canvasPos(e);
+    for (let i = 0; i < 3; i++) {
+      const x = W / 2 + (i - 1) * 248 - 115;
+      const y = H / 2 - 70;
+      if (p.x >= x && p.x <= x + 230 && p.y >= y && p.y <= y + 108) { chooseOverclock(i); break; }
+    }
+  }
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) mouse.down = false;
-  if (e.button === 2) mouse.rdown = false;
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
@@ -78,18 +88,18 @@ window.addEventListener('keydown', (e) => {
   keys.add(k);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'playing') state = 'paused'; });
+window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === 'playing') { state = 'paused'; audio.suspend(); } });
 
 // ---- game state ------------------------------------------------------------
 let state = 'title'; // title | playing | paused | gameover
 let player, bullets, ebullets, enemies, particles, pickups, texts, rings, stars;
 let score, hiScore, wave, lives, combo, comboTimer, kills, shotsFired, shotsHit, grazes;
-let spawnQueue, spawnTimer, waveState, banner, bannerTimer, shake, hitStop, timeScale, elapsed;
-let bossRef, flashText, flashTimer, autopilot = false;
+let spawnQueue, spawnTimer, waveState, banner, bannerTimer, shake, hitStop, elapsed;
+let bossRef, flashText, flashTimer, autopilot = false, grazeChargeCount = 0;
 let runStats, choiceOptions = [], choiceT = 0;
 let warps = [];
 
-hiScore = Number(localStorage.getItem('pulseforge-hiscore') ?? 0) || 0;
+try { hiScore = Number(localStorage.getItem('pulseforge-hiscore') ?? 0) || 0; } catch { hiScore = 0; } // sandboxed iframes may deny storage
 
 function makeStars() {
   stars = [];
@@ -102,14 +112,15 @@ function newPlayer() {
     hp: PLAYER.maxHp + (runStats?.maxHpBonus ?? 0), maxHp: PLAYER.maxHp + (runStats?.maxHpBonus ?? 0),
     weapon: 1, bombs: PLAYER.startBombs,
     fireCd: 0, dashCd: 0, dashCdMax: PLAYER.dashCooldown, dashT: 0, invuln: 0, shield: false,
-    magnetT: 0, thrust: 0, dead: false, respawnT: 0,
+    magnetT: 0, thrust: 0, dead: false, respawnT: 0, trail: [],
   };
 }
 
 function resetGame() {
   autopilot = false; // screenshot staging re-enables it after reset
-  rng = mulberry32(SEED + Math.floor(elapsed ?? 0));
-  runStats = { damageMul: 1, speedMul: 1, dashCdMul: 1, maxHpBonus: 0 };
+  rng = mulberry32(SHOT ? SEED + Math.floor(elapsed ?? 0) : (Math.random() * 2 ** 31) | 0);
+  runStats = { damageMul: 1, speedMul: 1, dashCdMul: 1, maxHpBonus: 0, pierce: 0, trailBlaze: false, grazeCharge: false };
+  grazeChargeCount = 0;
   choiceOptions = []; choiceT = 0;
   player = newPlayer();
   bullets = []; ebullets = []; enemies = []; particles = []; pickups = []; texts = []; rings = [];
@@ -117,7 +128,7 @@ function resetGame() {
   combo = 0; comboTimer = 0; kills = 0; shotsFired = 0; shotsHit = 0; grazes = 0;
   spawnQueue = []; spawnTimer = 0; waveState = 'banner'; banner = ''; bannerTimer = 0;
   warps = [];
-  shake = 0; hitStop = 0; timeScale = 1; elapsed = 0; bossRef = null;
+  shake = 0; hitStop = 0; elapsed = 0; bossRef = null;
   flashText = ''; flashTimer = 0;
   makeStars();
   nextWave();
@@ -147,12 +158,13 @@ function onPrimaryAction() {
     audio.startMusic();
   } else if (state === 'paused') {
     state = 'playing';
+    audio.resume();
   }
 }
 
 function togglePause() {
-  if (state === 'playing') { state = 'paused'; audio.uiClick(); }
-  else if (state === 'paused') { state = 'playing'; audio.uiClick(); }
+  if (state === 'playing') { state = 'paused'; audio.uiClick(); audio.suspend(); }
+  else if (state === 'paused') { state = 'playing'; audio.resume(); audio.uiClick(); }
 }
 
 // ---- waves -----------------------------------------------------------------
@@ -169,9 +181,10 @@ function nextWave() {
     banner = `WAVE ${wave}`;
     let budget = WAVE.baseBudget + WAVE.budgetPerWave * (wave - 1);
     const pool = Object.keys(WAVE.costs).filter((t) => WAVE.unlock[t] <= wave);
-    while (budget > 0) {
-      const t = pool[randInt(0, pool.length - 1)];
-      if (WAVE.costs[t] > budget && budget < 2) break;
+    while (budget >= 1) {
+      const affordable = pool.filter((t) => WAVE.costs[t] <= budget);
+      if (affordable.length === 0) break;
+      const t = affordable[randInt(0, affordable.length - 1)];
       spawnQueue.push(t);
       budget -= WAVE.costs[t];
     }
@@ -191,6 +204,10 @@ const OVERCLOCKS = [
   { id: 'plating', name: 'PLATING', desc: '+20 max hull, repair 20', apply() { runStats.maxHpBonus += 20; player.maxHp += 20; player.hp = Math.min(player.maxHp, player.hp + 20); } },
   { id: 'arsenal', name: 'ARSENAL', desc: 'weapon up (or +250 pts)', apply() { if (player.weapon < 5) player.weapon++; else addScore(250, player.x, player.y - 24); } },
   { id: 'ordnance', name: 'ORDNANCE', desc: '+1 bomb, shield up', apply() { player.bombs = Math.min(PLAYER.maxBombs, player.bombs + 1); player.shield = true; } },
+  // Mechanism cards: these change how the run plays, not just its numbers.
+  { id: 'piercing', name: 'PIERCING ROUNDS', desc: 'bullets pierce +1 enemy', apply() { runStats.pierce += 1; } },
+  { id: 'trailblaze', name: 'TRAIL BLAZE', desc: 'dash leaves burning trail', apply() { runStats.trailBlaze = true; } },
+  { id: 'grazecharge', name: 'GRAZE CHARGE', desc: 'every 8 grazes: +1 bomb', apply() { runStats.grazeCharge = true; } },
 ];
 
 function offerOverclock() {
@@ -201,6 +218,7 @@ function offerOverclock() {
   }
   choiceT = 0;
   waveState = 'choice';
+  ebullets = []; // drafting happens on a safe field
   flash('CHOOSE OVERCLOCK');
 }
 
@@ -252,7 +270,7 @@ function burst(x, y, color, count, speed, life, size) {
     particles.push({
       x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
       life: rand(life * 0.4, life), max: life, color, size: rand(size * 0.5, size * 1.4),
-      drag: 3.2, glow: true,
+      drag: 3.2,
     });
   }
 }
@@ -309,12 +327,12 @@ function fireBullets() {
       y: player.y + Math.sin(base) * 14 + Math.cos(base) * side,
       vx: Math.cos(a) * PLAYER.bulletSpeed,
       vy: Math.sin(a) * PLAYER.bulletSpeed,
-      life: 1.1,
+      life: 1.1, pierce: runStats.pierce, lastHit: null,
     });
     shotsFired++;
   }
   audio.shoot();
-  particles.push({ x: player.x + Math.cos(base) * 18, y: player.y + Math.sin(base) * 18, vx: Math.cos(base) * 60, vy: Math.sin(base) * 60, life: 0.08, max: 0.08, color: '#dffcff', size: 4, drag: 0, glow: true });
+  particles.push({ x: player.x + Math.cos(base) * 18, y: player.y + Math.sin(base) * 18, vx: Math.cos(base) * 60, vy: Math.sin(base) * 60, life: 0.08, max: 0.08, color: '#dffcff', size: 4, drag: 0 });
 }
 
 function useBomb() {
@@ -362,7 +380,7 @@ function damageEnemy(e, dmg) {
     if (e.type === 'boss') {
       bossRef = null;
       player.bombs = Math.min(PLAYER.maxBombs, player.bombs + 1);
-      for (let i = 0; i < 3; i++) dropPickup(e.x + rand(-30, 30), e.y + rand(-30, 30));
+      for (let i = 0; i < 3; i++) dropPickup(e.x + rand(-30, 30), e.y + rand(-30, 30), true);
       flash('WARDEN DOWN');
     } else {
       dropPickup(e.x, e.y, e.elite);
@@ -400,7 +418,7 @@ function killPlayer() {
     state = 'gameover';
     audio.gameOver();
     audio.stopMusic();
-    if (score > hiScore) { hiScore = score; localStorage.setItem('pulseforge-hiscore', String(hiScore)); }
+    if (score > hiScore) { hiScore = score; try { localStorage.setItem('pulseforge-hiscore', String(hiScore)); } catch { /* storage unavailable */ } }
   } else {
     player.dead = true;
     player.respawnT = 1.1;
@@ -466,7 +484,7 @@ function updatePlayer(dt) {
 
   if (player.dashT > 0) {
     player.dashT -= dt;
-    particles.push({ x: player.x, y: player.y, vx: -player.vx * 0.12, vy: -player.vy * 0.12, life: 0.28, max: 0.28, color: COLORS.player, size: 5, drag: 1, glow: true });
+    particles.push({ x: player.x, y: player.y, vx: -player.vx * 0.12, vy: -player.vy * 0.12, life: 0.28, max: 0.28, color: COLORS.player, size: 5, drag: 1 });
   } else {
     player.vx += (mx / len) * PLAYER.accel * dt;
     player.vy += (my / len) * PLAYER.accel * dt;
@@ -476,14 +494,25 @@ function updatePlayer(dt) {
     const cap = PLAYER.speed * runStats.speedMul;
     if (sp > cap) { player.vx *= cap / sp; player.vy *= cap / sp; }
   }
-  player.x = clamp(player.x + player.vx * dt, 24, W - 24);
-  player.y = clamp(player.y + player.vy * dt, 60, H - 24);
+  player.x = clamp(player.x + player.vx * dt, ARENA.x + 14, ARENA.x + ARENA.w - 14);
+  player.y = clamp(player.y + player.vy * dt, ARENA.y + 14, ARENA_B - 14);
+  // Dash afterimages; with TRAIL BLAZE they burn enemies that cross them.
+  if (player.dashT > 0) player.trail.push({ x: player.x, y: player.y, angle: player.angle, life: 0.45 });
+  for (const tp of player.trail) {
+    tp.life -= dt;
+    if (runStats.trailBlaze && tp.life > 0.15) {
+      for (const e of enemies) {
+        if (!e.dead && e.spawnT <= 0 && dist2(tp.x, tp.y, e.x, e.y) < (e.radius + 16) ** 2) damageEnemy(e, 26 * dt);
+      }
+    }
+  }
+  player.trail = player.trail.filter((tp) => tp.life > 0);
   player.thrust = Math.hypot(player.vx, player.vy) / PLAYER.speed;
   if (player.thrust > 0.25 && rng() < 0.6) {
     particles.push({
       x: player.x - Math.cos(player.angle) * 12, y: player.y - Math.sin(player.angle) * 12,
       vx: -player.vx * 0.25 + rand(-20, 20), vy: -player.vy * 0.25 + rand(-20, 20),
-      life: 0.3, max: 0.3, color: '#ff9d4d', size: 2.4, drag: 2, glow: true,
+      life: 0.3, max: 0.3, color: '#ff9d4d', size: 2.4, drag: 2,
     });
   }
 
@@ -505,8 +534,14 @@ function updateEnemy(e, dt) {
   const ux = dx / d, uy = dy / d;
   let ax = 0, ay = 0;
 
-  if (e.type === 'chaser' || e.type === 'mini' || e.type === 'splitter' || e.type === 'tank') {
+  if (e.type === 'chaser' || e.type === 'splitter') {
     ax = ux * def.speed; ay = uy * def.speed;
+  } else if (e.type === 'mini') { // jittery swarmlet
+    const sway = Math.sin(e.t * 7 + e.seed) * 0.35;
+    ax = (ux - uy * sway) * def.speed; ay = (uy + ux * sway) * def.speed;
+  } else if (e.type === 'tank') { // slow anchor with periodic lunges
+    const lunge = Math.sin(e.t * 0.9 + e.seed) > 0.72 ? 2.1 : 1;
+    ax = ux * def.speed * lunge; ay = uy * def.speed * lunge;
   } else if (e.type === 'dart') {
     const sway = Math.sin(e.t * 5 + e.seed) * 0.55;
     ax = (ux - uy * sway) * def.speed; ay = (uy + ux * sway) * def.speed;
@@ -552,15 +587,32 @@ function updateEnemy(e, dt) {
     e.fireCd -= dt;
     if (e.fireCd <= 0 && !player.dead) {
       e.fireCd = phase === 2 ? 1.15 : 1.6;
-      const n = phase === 0 ? 10 : phase === 1 ? 14 : 18;
       const baseA = Math.atan2(dy, dx);
-      for (let i = 0; i < n; i++) {
-        const a = baseA + (i / n) * Math.PI * 2 + e.t * 0.4;
-        ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, life: 5, grazed: false });
+      if (phase === 0) { // even radial ring
+        for (let i = 0; i < 10; i++) {
+          const a = baseA + (i / 10) * Math.PI * 2;
+          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, life: 5, grazed: false });
+        }
+      } else if (phase === 1) { // rotating spiral
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2 + e.phaseT * 2.2;
+          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, life: 5, grazed: false });
+        }
+      } else { // dense ring plus an aimed three-shot burst
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2 - e.phaseT * 1.4;
+          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 165, vy: Math.sin(a) * 165, life: 5, grazed: false });
+        }
+        for (let i = -1; i <= 1; i++) {
+          const a = baseA + i * 0.16;
+          ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 245, vy: Math.sin(a) * 245, life: 4, grazed: false });
+        }
       }
       audio.enemyShoot();
     }
-    if (phase >= 1 && Math.floor(e.phaseT) % 6 === 0 && e.phaseT - Math.floor(e.phaseT) < dt && enemies.length < 10) {
+    e.summonT = (e.summonT ?? 6) - dt;
+    if (phase >= 1 && e.summonT <= 0 && enemies.length < 10) {
+      e.summonT = 6;
       spawnEnemy('chaser'); spawnEnemy('dart');
     }
   }
@@ -571,16 +623,15 @@ function updateEnemy(e, dt) {
     const dd = dist2(e.x, e.y, o.x, o.y);
     const min = (e.radius + o.radius + 4) ** 2;
     if (dd > 0.01 && dd < min) {
-      const push = 60 * dt;
-      ax += ((e.x - o.x) / Math.sqrt(dd)) * push * 8;
-      ay += ((e.y - o.y) / Math.sqrt(dd)) * push * 8;
+      ax += ((e.x - o.x) / Math.sqrt(dd)) * 220;
+      ay += ((e.y - o.y) / Math.sqrt(dd)) * 220;
     }
   }
 
   e.vx += (ax - e.vx) * Math.min(1, dt * 3.2);
   e.vy += (ay - e.vy) * Math.min(1, dt * 3.2);
-  e.x = clamp(e.x + e.vx * dt, 20, W - 20);
-  e.y = clamp(e.y + e.vy * dt, 56, H - 20);
+  e.x = clamp(e.x + e.vx * dt, ARENA.x + 10, ARENA.x + ARENA.w - 10);
+  e.y = clamp(e.y + e.vy * dt, ARENA.y + 10, ARENA_B - 10);
 
   if (!player.dead && dist2(e.x, e.y, player.x, player.y) < (e.radius + PLAYER.radius) ** 2) {
     hurtPlayer(def.damage);
@@ -592,7 +643,9 @@ function update(dt) {
   elapsed += dt;
   audio.intensity = clamp(0.15 + wave * 0.06 + (bossRef ? 0.35 : 0) + enemies.length * 0.012, 0, 1);
 
-  if (comboTimer > 0) {
+  // The combo clock pauses while drafting or during the wave banner,
+  // so reading overclock cards never breaks a chain by itself.
+  if (comboTimer > 0 && waveState !== 'choice' && waveState !== 'banner') {
     comboTimer -= dt;
     if (comboTimer <= 0) combo = 0;
   }
@@ -626,8 +679,8 @@ function update(dt) {
     if (b.life <= 0) continue;
     for (const e of enemies) {
       if (e.dead || e.spawnT > 0) continue;
-      if (dist2(b.x, b.y, e.x, e.y) < (e.radius + 4) ** 2) {
-        b.life = 0;
+      if (dist2(b.x, b.y, e.x, e.y) < (e.radius + 4) ** 2 && b.lastHit !== e) {
+        if (b.pierce > 0) { b.pierce--; b.lastHit = e; } else b.life = 0;
         shotsHit++;
         damageEnemy(e, PLAYER.bulletDamage * runStats.damageMul);
         burst(b.x, b.y, ENEMIES[e.type].color, 3, 140, 0.2, 1.8);
@@ -636,13 +689,14 @@ function update(dt) {
       }
     }
   }
-  bullets = bullets.filter((b) => b.life > 0 && b.x > -20 && b.x < W + 20 && b.y > -20 && b.y < H + 20);
+  bullets = bullets.filter((b) => b.life > 0 && b.x > ARENA.x - 6 && b.x < ARENA.x + ARENA.w + 6 && b.y > ARENA.y - 6 && b.y < ARENA_B + 6);
 
   for (const b of ebullets) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if (b.life <= 0 || player.dead) continue;
     const d2 = dist2(b.x, b.y, player.x, player.y);
-    if (d2 < (PLAYER.radius + 4) ** 2) {
+    // Dashing or invulnerable: the bullet passes through and can still graze.
+    if (d2 < (PLAYER.radius + 4) ** 2 && player.dashT <= 0 && player.invuln <= 0) {
       b.life = 0;
       hurtPlayer(10);
     } else if (!b.grazed && d2 < COMBO.grazeRadius ** 2) {
@@ -653,10 +707,15 @@ function update(dt) {
       const dashing = player.dashT > 0;
       addScore(dashing ? COMBO.dashGrazePoints : COMBO.grazePoints, player.x, player.y - 26);
       if (dashing) texts.push({ x: player.x, y: player.y - 44, vy: -40, life: 0.8, max: 0.8, str: 'DASH GRAZE', color: COLORS.player, size: 13 });
+      if (runStats.grazeCharge && ++grazeChargeCount >= 8) { // GRAZE CHARGE overclock
+        grazeChargeCount = 0;
+        player.bombs = Math.min(PLAYER.maxBombs, player.bombs + 1);
+        flash('BOMB +1');
+      }
       audio.graze();
     }
   }
-  ebullets = ebullets.filter((b) => b.life > 0 && b.x > -30 && b.x < W + 30 && b.y > -30 && b.y < H + 30);
+  ebullets = ebullets.filter((b) => b.life > 0 && b.x > ARENA.x - 6 && b.x < ARENA.x + ARENA.w + 6 && b.y > ARENA.y - 6 && b.y < ARENA_B + 6);
 
   for (const p of pickups) {
     p.t += dt; p.life -= dt;
@@ -668,8 +727,8 @@ function update(dt) {
       p.vy += ((player.y - p.y) / d) * 900 * dt;
     }
     p.vx *= Math.exp(-2.2 * dt); p.vy *= Math.exp(-2.2 * dt);
-    p.x = clamp(p.x + p.vx * dt, 18, W - 18);
-    p.y = clamp(p.y + p.vy * dt, 58, H - 18);
+    p.x = clamp(p.x + p.vx * dt, ARENA.x + 12, ARENA.x + ARENA.w - 12);
+    p.y = clamp(p.y + p.vy * dt, ARENA.y + 12, ARENA_B - 12);
     if (!player.dead && d2 < (PICKUPS.radius + PLAYER.radius + 4) ** 2) {
       p.life = 0;
       applyPickup(p.kind);
@@ -724,18 +783,30 @@ function drawBackground(t) {
     ctx.fillRect(s.x, s.y, s.s, s.s);
   }
 
-  // Forge anvil emblem etched under the grid: the arena's brand mark.
+  // Forge anvil engraved under the grid; its glow rises with the combo.
   ctx.save();
-  ctx.globalAlpha = state === 'title' ? 0.18 : 0.11;
+  const heatGlow = state === 'playing' ? comboMultiplier() / 8 : 0.3;
+  ctx.globalAlpha = (state === 'title' ? 0.16 : 0.07) + heatGlow * 0.06 + 0.015 * Math.sin(t * 1.4);
   ctx.fillStyle = '#ff9d4d';
   ctx.translate(W / 2, H / 2);
-  ctx.beginPath();
-  ctx.moveTo(-132, -8); ctx.lineTo(-72, -28); ctx.lineTo(112, -28); ctx.lineTo(112, -6);
-  ctx.lineTo(46, 8); ctx.lineTo(46, 34); ctx.lineTo(82, 34); ctx.lineTo(82, 54);
-  ctx.lineTo(-82, 54); ctx.lineTo(-82, 34); ctx.lineTo(-46, 34); ctx.lineTo(-46, 8);
-  ctx.lineTo(-96, 2);
-  ctx.closePath(); ctx.fill();
+  anvilPath();
+  ctx.fill();
+  ctx.globalAlpha *= 2.2;
+  ctx.strokeStyle = '#ff9d4d';
+  ctx.lineWidth = 2;
+  anvilPath();
+  ctx.stroke();
   ctx.restore();
+  // Rising forge embers (deterministic drift from the starfield seeds).
+  ctx.fillStyle = 'rgba(255,157,77,0.5)';
+  for (const s of stars) {
+    if (s.s < 1.7) continue;
+    const ey = H - ((s.y + t * (14 + s.v)) % H);
+    const ex = s.x + Math.sin(t * 0.8 + s.tw) * 8;
+    ctx.globalAlpha = 0.25 + 0.2 * Math.sin(t * 2 + s.tw);
+    ctx.fillRect(ex, ey, 2, 2);
+  }
+  ctx.globalAlpha = 1;
 
   // Arena grid, pulsing with the music intensity. Explosion warps displace
   // the grid lines, so combat feedback is visible in the floor itself.
@@ -755,20 +826,22 @@ function drawBackground(t) {
   };
   ctx.beginPath();
   for (let x = 40; x < W; x += 48) {
-    for (let y = 48; y <= H - 12; y += 24) {
+    for (let y = ARENA.y; y <= ARENA_B; y += 24) {
       const [dx, dy] = warpAt(x, y);
-      if (y === 48) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
+      if (y === ARENA.y) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
     }
   }
-  for (let y = 48; y < H - 12; y += 48) {
-    for (let x = 12; x <= W - 12; x += 24) {
+  for (let y = ARENA.y; y < ARENA_B; y += 48) {
+    for (let x = ARENA.x; x <= ARENA.x + ARENA.w; x += 24) {
       const [dx, dy] = warpAt(x, y);
-      if (x === 12) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
+      if (x === ARENA.x) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
     }
   }
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(110,125,255,0.4)';
-  ctx.strokeRect(12, 48, W - 24, H - 60);
+  if (state !== 'title') { // the title screen uses the full frame
+    ctx.strokeStyle = 'rgba(110,125,255,0.4)';
+    ctx.strokeRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  }
 
   // Forge-orange corner brackets frame the arena.
   ctx.strokeStyle = 'rgba(255,157,77,0.55)';
@@ -778,6 +851,16 @@ function drawBackground(t) {
     ctx.moveTo(cx + sx * 26, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * 26);
     ctx.stroke();
   }
+}
+
+// Shared anvil silhouette (arena engraving and game-over mark).
+function anvilPath() {
+  ctx.beginPath();
+  ctx.moveTo(-132, -8); ctx.lineTo(-72, -28); ctx.lineTo(112, -28); ctx.lineTo(112, -6);
+  ctx.lineTo(46, 8); ctx.lineTo(46, 34); ctx.lineTo(82, 34); ctx.lineTo(82, 54);
+  ctx.lineTo(-82, 54); ctx.lineTo(-82, 34); ctx.lineTo(-46, 34); ctx.lineTo(-46, 8);
+  ctx.lineTo(-96, 2);
+  ctx.closePath();
 }
 
 function poly(x, y, r, sides, angle) {
@@ -796,11 +879,19 @@ function drawPlayer(t) {
     // blink while invulnerable (skip half the frames)
     if (player.invuln < 1.6) return;
   }
-  // Dark halo separates the ship from enemy fire at thumbnail size.
-  ctx.fillStyle = 'rgba(3,4,14,0.55)';
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
-  ctx.fill();
+  // Dash afterimages trail behind the ship.
+  for (const tp of player.trail) {
+    ctx.save();
+    ctx.translate(tp.x, tp.y);
+    ctx.rotate(tp.angle);
+    ctx.globalAlpha = clamp(tp.life / 0.45, 0, 1) * 0.4;
+    ctx.fillStyle = runStats.trailBlaze ? '#ff9d4d' : COLORS.player;
+    ctx.beginPath();
+    ctx.moveTo(20, 0); ctx.lineTo(-11, 11); ctx.lineTo(-6, 0); ctx.lineTo(-11, -11);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
@@ -907,11 +998,27 @@ function drawEnemy(e, t) {
   ctx.arc(0, 0, Math.max(2.4, e.radius * 0.2), 0, Math.PI * 2);
   ctx.fill();
   if (e.type === 'boss') {
+    // Layered armor: counter-rotating arc segments and turret nodes,
+    // with a core that heats up as phases advance.
     ctx.strokeStyle = def.color;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 3; i++) {
+      const a0 = t * 0.9 + (i / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 9, a0, a0 + 1.5);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffd7e6';
+    for (let i = 0; i < 4; i++) {
+      const a = -t * 0.6 + (i / 4) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (e.radius + 2), Math.sin(a) * (e.radius + 2), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = e.phase === 2 ? '#ffffff' : e.phase === 1 ? '#ffd24d' : '#ffd7e6';
     ctx.beginPath();
-    ctx.arc(0, 0, e.radius + 8 + Math.sin(t * 4) * 2, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.arc(0, 0, 9 + Math.sin(t * 5) * 1.5, 0, Math.PI * 2);
+    ctx.fill();
     if (e.fireCd < 0.35) { // radial burst telegraph
       ctx.strokeStyle = 'rgba(255,255,255,0.8)';
       ctx.lineWidth = 2;
@@ -919,6 +1026,27 @@ function drawEnemy(e, t) {
       ctx.arc(0, 0, e.radius + 18 + (0.35 - e.fireCd) * 60, 0, Math.PI * 2);
       ctx.stroke();
     }
+  } else if (e.type === 'splitter') { // crack line: it divides on death
+    ctx.strokeStyle = 'rgba(5,6,20,0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-e.radius * 0.5, -e.radius * 0.4);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(e.radius * 0.45, e.radius * 0.5);
+    ctx.stroke();
+  } else if (e.type === 'shooter') { // targeting ring
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (e.type === 'lancer') { // forward spike along the dash axis
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(e.radius * 0.9, 0);
+    ctx.lineTo(e.radius * 0.2, -3.5);
+    ctx.lineTo(e.radius * 0.2, 3.5);
+    ctx.closePath(); ctx.fill();
   }
   if (e.type === 'shooter' && e.fireCd < 0.3) { // charge glow before firing
     ctx.fillStyle = '#ffffff';
@@ -937,7 +1065,7 @@ function drawEnemy(e, t) {
     }
   }
   ctx.restore();
-  if ((e.type === 'tank' || e.type === 'boss' || e.elite) && e.hp < e.maxHp) {
+  if ((e.type === 'tank' || e.elite) && e.hp < e.maxHp) { // boss HP lives in the top bar only
     const w = e.radius * 2;
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(e.x - w / 2, e.y - e.radius - 12, w, 5);
@@ -974,6 +1102,11 @@ function drawPickup(p, t) {
 
 function drawWorld(t) {
   drawBackground(t);
+  // Entities never paint over the HUD: clip everything to the arena.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  ctx.clip();
   for (const p of pickups) drawPickup(p, t);
 
   ctx.save();
@@ -1031,6 +1164,7 @@ function drawWorld(t) {
 
   for (const e of enemies) drawEnemy(e, t);
   drawPlayer(t);
+  ctx.restore();
 
   ctx.textAlign = 'center';
   for (const tx of texts) {
@@ -1081,13 +1215,24 @@ function drawHUD(t) {
     ctx.fillStyle = mult >= 4 ? COLORS.gold : COLORS.player;
     ctx.fillRect(20, 74, 110 * clamp(comboTimer / COMBO.window, 0, 1), 5);
   }
+  // Compact build readout: the draft stays visible during combat.
+  {
+    const tags = [`DMG x${runStats.damageMul.toFixed(2)}`, `SPD x${runStats.speedMul.toFixed(2)}`];
+    if (runStats.pierce > 0) tags.push(`PIERCE ${runStats.pierce}`);
+    if (runStats.trailBlaze) tags.push('TRAIL BLAZE');
+    if (runStats.grazeCharge) tags.push('GRAZE→BOMB');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,217,77,0.75)';
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.fillText(tags.join(' · '), 20, 94);
+  }
 
   // Boss bar.
   if (bossRef && !bossRef.dead) {
     const bw = 420;
     ctx.textAlign = 'center';
-    ctx.fillStyle = COLORS.dim;
-    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd7e6';
+    ctx.font = 'bold 13px system-ui, sans-serif';
     ctx.fillText('THE WARDEN', W / 2, 66);
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(W / 2 - bw / 2, 72, bw, 9);
@@ -1202,13 +1347,20 @@ function drawHUD(t) {
     ctx.font = 'bold 13px system-ui, sans-serif';
     ctx.fillText(`BUILD  DMG x${runStats.damageMul.toFixed(2)} · SPD x${runStats.speedMul.toFixed(2)} · DASH x${runStats.dashCdMul.toFixed(2)} · HULL +${runStats.maxHpBonus}`, W / 2, H / 2 + 92);
   }
-  void t;
+
 }
 
 function drawTitle(t) {
   drawBackground(t);
-  // A few drifting enemies as set dressing behind the title.
-  for (const e of enemies) drawEnemy(e, t);
+  // Drifting enemies as set dressing behind the title (attract mode).
+  for (const e of enemies) {
+    const ox = Math.sin(t * 0.6 + e.seed) * 10;
+    const oy = Math.cos(t * 0.45 + e.seed * 1.7) * 8;
+    const px = e.x, py = e.y;
+    e.x += ox; e.y += oy; e.angle += 0.004;
+    drawEnemy(e, t);
+    e.x = px; e.y = py;
+  }
   ctx.textAlign = 'center';
   // Two-tone wordmark: cyan PULSE, molten FORGE, centered by measured width.
   ctx.font = 'bold 74px system-ui, sans-serif';
@@ -1239,13 +1391,30 @@ function drawTitle(t) {
   ctx.font = '17px system-ui, sans-serif';
   ctx.fillText('Chain kills. Graze the fire. Break the Warden.', W / 2, 258);
 
-  ctx.fillStyle = COLORS.text;
-  ctx.font = '16px system-ui, sans-serif';
-  ctx.fillText('WASD / arrows — move · Mouse — aim, hold click to fire', W / 2, 316);
-  ctx.fillText('SPACE — dash · E / right-click — nova bomb · P — pause · M — mute', W / 2, 344);
   ctx.fillStyle = COLORS.gold;
   ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · WARDEN EVERY 5TH WAVE', W / 2, 392);
+  ctx.fillText('COMBO x8 · GRAZE · OVERCLOCK · WARDEN EVERY 5TH WAVE', W / 2, 330);
+  // Keycap control bar along the bottom.
+  const caps = [['WASD', 'move'], ['MOUSE', 'aim + fire'], ['SPACE', 'dash'], ['E', 'nova bomb'], ['1·2·3', 'overclock']];
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  const widths = caps.map(([k]) => ctx.measureText(k).width + 18);
+  const totalW = widths.reduce((a, b) => a + b, 0) + (caps.length - 1) * 54;
+  let cx = W / 2 - totalW / 2;
+  caps.forEach(([k, label], i) => {
+    ctx.fillStyle = 'rgba(20,26,64,0.9)';
+    ctx.strokeStyle = 'rgba(139,147,201,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx, 452, widths[i], 26, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = COLORS.text;
+    ctx.fillText(k, cx + widths[i] / 2, 469);
+    ctx.fillStyle = COLORS.dim;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(label, cx + widths[i] / 2, 492);
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    cx += widths[i] + 54;
+  });
 
   ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3.2);
   ctx.fillStyle = COLORS.gold;
@@ -1255,8 +1424,10 @@ function drawTitle(t) {
   ctx.fillStyle = COLORS.dim;
   ctx.font = '14px system-ui, sans-serif';
   ctx.fillText(`HI-SCORE ${String(hiScore).padStart(6, '0')}`, W / 2, 580);
-  ctx.textAlign = 'left';
-  ctx.fillText('CREDIT 01', 20, H - 16);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = COLORS.gold;
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.fillText('CREDIT 01', W - 20, 34);
 }
 
 function drawGameOver(t) {
@@ -1269,12 +1440,8 @@ function drawGameOver(t) {
   ctx.translate(W / 2, 128);
   ctx.scale(0.42, 0.42);
   ctx.fillStyle = '#ff9d4d';
-  ctx.beginPath();
-  ctx.moveTo(-132, -8); ctx.lineTo(-72, -28); ctx.lineTo(112, -28); ctx.lineTo(112, -6);
-  ctx.lineTo(46, 8); ctx.lineTo(46, 34); ctx.lineTo(82, 34); ctx.lineTo(82, 54);
-  ctx.lineTo(-82, 54); ctx.lineTo(-82, 34); ctx.lineTo(-46, 34); ctx.lineTo(-46, 8);
-  ctx.lineTo(-96, 2);
-  ctx.closePath(); ctx.fill();
+  anvilPath();
+  ctx.fill();
   ctx.restore();
   ctx.fillStyle = '#ff4d6d';
   ctx.font = 'bold 58px system-ui, sans-serif';
@@ -1333,6 +1500,7 @@ function stageShot(kind) {
   autopilot = true;
   if (kind === 'title') {
     state = 'title';
+    hiScore = 68930;
     // Set dressing pinned to the edges so it never crosses the wordmark.
     const spots = [[90, 120], [870, 110], [80, 520], [880, 530], [150, 330], [830, 320]];
     ['chaser', 'weaver', 'shooter', 'dart', 'tank', 'splitter'].forEach((type, i) => {
@@ -1352,34 +1520,44 @@ function stageShot(kind) {
     ringTypes.forEach((type, i) => {
       const e = spawnEnemy(type);
       const a = (i / ringTypes.length) * Math.PI * 2;
-      const r = 235 + (i % 3) * 62;
-      e.x = clamp(player.x + Math.cos(a) * r, 40, W - 40);
-      e.y = clamp(player.y + Math.sin(a) * r * 0.72, 70, H - 50);
+      const r = 300 + (i % 3) * 55;
+      e.x = clamp(player.x + Math.cos(a) * r, 45, W - 45);
+      e.y = clamp(player.y + Math.sin(a) * r * 0.7, 80, ARENA_B - 40);
       e.spawnT = 0;
     });
-    const tank = spawnEnemy('tank'); tank.x = W * 0.2; tank.y = 140; tank.spawnT = 0;
-    const elite = spawnEnemy('weaver'); elite.x = W * 0.8; elite.y = 150; elite.spawnT = 0;
+    const tank = spawnEnemy('tank'); tank.x = 170; tank.y = 150; tank.spawnT = 0;
+    const elite = spawnEnemy('weaver'); elite.x = 790; elite.y = 170; elite.spawnT = 0;
     if (!elite.elite) { elite.elite = true; elite.hp *= 3; elite.maxHp = elite.hp; elite.radius *= 1.28; }
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      ebullets.push({ x: player.x + Math.cos(a) * 120, y: player.y + Math.sin(a) * 90, vx: -Math.cos(a) * 60, vy: -Math.sin(a) * 60, life: 3, grazed: i % 3 === 0 });
-    }
-    texts.push({ x: player.x - 70, y: player.y - 60, vy: -40, life: 0.9, max: 0.9, str: 'GRAZE +200', color: COLORS.gold, size: 15 });
-    texts.push({ x: player.x + 80, y: player.y - 40, vy: -40, life: 0.9, max: 0.9, str: 'DASH GRAZE', color: COLORS.player, size: 13 });
     spawnQueue = ['chaser', 'dart', 'weaver', 'chaser'];
     waveState = 'spawning';
-    pickups.push({ x: player.x - 150, y: player.y - 110, vx: 0, vy: 0, kind: 'weapon', life: 9, t: 1 });
-    pickups.push({ x: player.x + 170, y: player.y - 80, vx: 0, vy: 0, kind: 'star', life: 9, t: 2 });
+    pickups.push({ x: 300, y: 300, vx: 0, vy: 0, kind: 'weapon', life: 9, t: 1 });
+    pickups.push({ x: 660, y: 310, vx: 0, vy: 0, kind: 'star', life: 9, t: 2 });
   } else if (kind === 'boss') {
     wave = 5;
     score = 47200; combo = 34; comboTimer = 2.7; kills = 96;
     player.weapon = 4; player.hp = 64; player.bombs = 2; lives = 1; player.shield = true;
     player.dashT = 0.12; player.vx = 420; player.vy = -260;
     const boss = spawnEnemy('boss');
-    boss.x = W / 2; boss.y = 150; boss.hp = Math.round(boss.maxHp * 0.28); boss.phase = 2; boss.fireCd = 0.2;
+    boss.x = W / 2; boss.y = 185; boss.hp = Math.round(boss.maxHp * 0.28); boss.phase = 2; boss.fireCd = 0.05;
     const eliteChaser = spawnEnemy('chaser');
     if (!eliteChaser.elite) { eliteChaser.elite = true; eliteChaser.hp *= 3; eliteChaser.maxHp = eliteChaser.hp; eliteChaser.radius *= 1.28; }
     spawnEnemy('dart'); spawnEnemy('shooter'); spawnEnemy('lancer');
+  } else if (kind === 'choice') {
+    // The overclock draft: three mechanism cards over a quiet field.
+    wave = 4;
+    score = 27400; combo = 38; comboTimer = 2.4; kills = 61;
+    player.x = W / 2; player.y = H * 0.78;
+    player.weapon = 4; player.hp = 88; player.bombs = 3; lives = 2;
+    runStats.damageMul = 1.25; runStats.pierce = 1;
+    choiceOptions = OVERCLOCKS.filter((o) => ['piercing', 'trailblaze', 'grazecharge'].includes(o.id));
+    choiceT = 0.3;
+    waveState = 'choice';
+    for (const [type, x, y] of [['chaser', 120, 130], ['weaver', 840, 140], ['tank', 140, 480], ['dart', 830, 470]]) {
+      const e = spawnEnemy(type);
+      e.x = x; e.y = y; e.spawnT = 0;
+    }
+    autopilot = false; // hold the draft open for the shot
+    return;
   } else if (kind === 'over') {
     wave = 7;
     score = 68930; kills = 173; grazes = 58; shotsFired = 1400; shotsHit = 812;
@@ -1389,47 +1567,45 @@ function stageShot(kind) {
     state = 'gameover';
     return;
   }
-  // Pre-roll the simulation so the first rendered frame is already mid-action.
-  for (let i = 0; i < 150; i++) update(1 / 60);
-  if (kind === 'play') { // recompose after pre-roll: clear center, layered ring
-    player.x = W / 2; player.y = H * 0.6; player.vx = 0; player.vy = 0;
+  // Pre-roll the live simulation so the first frame is already mid-action.
+  const preRoll = kind === 'boss' ? 110 : 45;
+  for (let i = 0; i < preRoll; i++) update(1 / 60);
+  if (kind === 'play') {
     combo = 54; comboTimer = 2.6;
-    const radii = [190, 248, 306];
-    let idx = 0;
-    for (const e of enemies) {
-      if (e.type === 'tank') { e.x = 170; e.y = 150; e.spawnT = 0; continue; }
-      if (e.elite) { e.x = 790; e.y = 150; e.spawnT = 0; continue; }
-      const a = (idx / Math.max(1, enemies.length)) * Math.PI * 2 + (idx % 3) * 0.07;
-      const r = radii[idx % 3];
-      e.x = clamp(player.x + Math.cos(a) * r, 45, W - 45);
-      e.y = clamp(player.y + Math.sin(a) * r * 0.74, 75, H - 55);
-      e.spawnT = 0;
-      idx++;
+    // One lancer caught mid-windup so its telegraphed dash line reads.
+    const lancer = enemies.find((e) => e.type === 'lancer' && !e.dead);
+    if (lancer) {
+      lancer.x = player.x - 230; lancer.y = player.y - 120;
+      lancer.mode = 'windup'; lancer.modeT = 0.5;
+      lancer.dashA = Math.atan2(player.y - lancer.y, player.x - lancer.x);
     }
-    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 80 * 80);
-    for (let i = 0; i < 12; i++) { // tangential graze ring, none on the ship
-      const a = (i / 12) * Math.PI * 2;
-      ebullets.push({ x: player.x + Math.cos(a) * 110, y: player.y + Math.sin(a) * 82, vx: -Math.sin(a) * 55, vy: Math.cos(a) * 55, life: 3, grazed: i % 3 === 0 });
+    // Real graze: live-speed bullets crossing the graze ring while dashing.
+    player.x = W / 2; player.y = H * 0.58;
+    player.vx = 300; player.vy = -180;
+    player.dashT = 0.14;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.4;
+      ebullets.push({
+        x: player.x + Math.cos(a) * 30, y: player.y + Math.sin(a) * 30,
+        vx: -Math.sin(a) * 230, vy: Math.cos(a) * 230, life: 3, grazed: false,
+      });
     }
-    rings = rings.filter((r) => dist2(r.x, r.y, player.x, player.y) > 115 * 115).slice(-1);
+    for (let i = 0; i < 4; i++) update(1 / 60);
+    texts = texts.filter((tx) => dist2(tx.x, tx.y, 300, 300) > 60 * 60);
+  }
+  if (kind === 'boss') {
+    player.x = 565; player.y = 470; player.vx = 0; player.vy = 0; player.shield = true;
+    // Two more real volleys so the barrage reads at full density.
+    if (bossRef) { bossRef.fireCd = 0; for (let i = 0; i < 36; i++) update(1 / 60); bossRef.fireCd = 0; for (let i = 0; i < 14; i++) update(1 / 60); }
+    player.x = 565; player.y = 470; player.vx = 0; player.vy = 0;
+    player.dead = false; player.hp = 64; player.invuln = 0; player.shield = true;
+    flashTimer = 0;
+    ebullets = ebullets.filter((b) => dist2(b.x, b.y, player.x, player.y) > 70 * 70);
     texts = texts.filter((tx) => dist2(tx.x, tx.y, player.x, player.y) > 95 * 95);
-    texts.push({ x: player.x - 112, y: player.y - 74, vy: -40, life: 0.9, max: 0.9, str: 'GRAZE +200', color: COLORS.gold, size: 15 });
-    texts.push({ x: player.x + 118, y: player.y - 58, vy: -40, life: 0.9, max: 0.9, str: 'DASH GRAZE', color: COLORS.player, size: 13 });
   }
-  if (kind === 'boss') { // dense radial barrage centered on the Warden itself
-    player.x = 565; player.y = 500; player.vx = 0; player.vy = 0; player.shield = true;
-    const bx = bossRef?.x ?? W / 2;
-    const by = bossRef?.y ?? 150;
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2;
-      const r = 120 + (i % 3) * 42;
-      ebullets.push({ x: bx + Math.cos(a) * r, y: by + Math.sin(a) * r * 0.8, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 3, grazed: false });
-    }
-    texts = texts.filter((tx) => dist2(tx.x, tx.y, 790, 120) > 120 * 120 && dist2(tx.x, tx.y, player.x, player.y) > 95 * 95);
-  }
-  if (kind === 'play' || kind === 'boss') { // one spawn telegraph visible in-frame
-    const s = spawnEnemy(kind === 'boss' ? 'weaver' : 'lancer');
-    s.x = W * 0.82; s.y = 120; s.spawnT = 0.3;
+  if (kind === 'play' || kind === 'boss') { // one spawn telegraph, away from elites
+    const s = spawnEnemy(kind === 'boss' ? 'weaver' : 'chaser');
+    s.x = 120; s.y = 110; s.spawnT = 0.3;
   }
 }
 
@@ -1444,7 +1620,7 @@ function frame(now) {
   let dt = clamp((now - last) / 1000, 0, 0.05);
   last = now;
   if (hitStop > 0) { hitStop -= dt; dt *= 0.12; }
-  if (state === 'playing') update(dt * timeScale);
+  if (state === 'playing') update(dt);
   else if (state === 'title') {
     for (const s of stars) { s.y += s.v * dt; if (s.y > H) { s.y = -2; s.x = rand(0, W); } }
     for (const e of enemies) { e.angle += e.spin * dt; e.t += dt; }
