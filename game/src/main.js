@@ -749,6 +749,25 @@ function drawBackground(t) {
   ctx.stroke();
   ctx.strokeStyle = 'rgba(110,125,255,0.4)';
   ctx.strokeRect(12, 48, W - 24, H - 60);
+
+  // Forge emblem watermark: the arena's molten anvil mark.
+  ctx.save();
+  ctx.globalAlpha = 0.07 + 0.02 * Math.sin(t * 1.4);
+  ctx.fillStyle = '#ff9d4d';
+  ctx.translate(W / 2, H / 2);
+  ctx.beginPath();
+  ctx.moveTo(-90, -34); ctx.lineTo(90, -34); ctx.lineTo(58, 2); ctx.lineTo(30, 2);
+  ctx.lineTo(30, 40); ctx.lineTo(-30, 40); ctx.lineTo(-30, 2); ctx.lineTo(-58, 2);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // Forge-orange corner brackets frame the arena.
+  ctx.strokeStyle = 'rgba(255,157,77,0.55)';
+  ctx.lineWidth = 3;
+  for (const [cx, cy, sx, sy] of [[14, 50, 1, 1], [W - 14, 50, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * 26, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * 26);
+    ctx.stroke();
+  }
 }
 
 function poly(x, y, r, sides, angle) {
@@ -787,6 +806,20 @@ function drawPlayer(t) {
   ctx.beginPath();
   ctx.moveTo(9, 0); ctx.lineTo(-5, 4.5); ctx.lineTo(-5, -4.5);
   ctx.closePath(); ctx.fill();
+  // Molten forge core: heats from cyan to white-hot as the combo climbs.
+  const heat = comboMultiplier();
+  ctx.fillStyle = heat >= 7 ? '#ffffff' : heat >= 4 ? '#ffd24d' : heat >= 2 ? '#ff9d4d' : '#dffcff';
+  ctx.shadowColor = '#ff9d4d';
+  ctx.shadowBlur = 6 + heat * 1.6;
+  ctx.beginPath();
+  ctx.arc(1, 0, 2.6 + heat * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,157,77,0.8)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(1, 0, 6.5, t * 2.4, t * 2.4 + Math.PI * 1.3);
+  ctx.stroke();
   ctx.restore();
   if (player.shield) {
     ctx.strokeStyle = `rgba(93,242,255,${0.55 + 0.3 * Math.sin(t * 5)})`;
@@ -1257,7 +1290,7 @@ function stageShot(kind) {
     ringTypes.forEach((type, i) => {
       const e = spawnEnemy(type);
       const a = (i / ringTypes.length) * Math.PI * 2;
-      const r = 190 + (i % 3) * 55;
+      const r = 235 + (i % 3) * 62;
       e.x = clamp(player.x + Math.cos(a) * r, 40, W - 40);
       e.y = clamp(player.y + Math.sin(a) * r * 0.72, 70, H - 50);
       e.spawnT = 0;
@@ -1299,6 +1332,15 @@ function stageShot(kind) {
   if (kind === 'play') { // hold the composed framing for the shot
     player.x = W / 2; player.y = H * 0.6; player.vx = 0; player.vy = 0;
     combo = 54; comboTimer = 2.6;
+    rings = rings.slice(-2); // declutter the center
+    texts = texts.slice(-3);
+  }
+  if (kind === 'boss') { // dense radial barrage around the Warden
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const r = 120 + (i % 3) * 42;
+      ebullets.push({ x: W / 2 + Math.cos(a) * r, y: 150 + Math.sin(a) * r * 0.8, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 3, grazed: false });
+    }
   }
   if (kind === 'play' || kind === 'boss') { // one spawn telegraph visible in-frame
     const s = spawnEnemy(kind === 'boss' ? 'weaver' : 'lancer');
