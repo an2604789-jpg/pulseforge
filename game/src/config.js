@@ -1,0 +1,92 @@
+// PULSEFORGE tuning: arena, player, weapons, enemies, waves and scoring.
+// All distances are canvas pixels (960x640), all times are seconds.
+
+export const W = 960;
+export const H = 640;
+
+export const PLAYER = {
+  radius: 13,
+  speed: 265,
+  accel: 2400,
+  friction: 6.5,
+  maxHp: 100,
+  fireRate: 9,          // shots per second at weapon level 1
+  bulletSpeed: 620,
+  bulletDamage: 1,
+  dashTime: 0.16,
+  dashSpeed: 980,
+  dashCooldown: 1.15,
+  invulnAfterHit: 0.9,
+  startBombs: 2,
+  maxBombs: 5,
+  bombRadius: 240,
+  bombDamage: 14,
+};
+
+// Weapon levels 1..5: parallel streams, spread angle (radians), fire-rate bonus.
+export const WEAPONS = [
+  null,
+  { streams: 1, spread: 0.0, rate: 9 },
+  { streams: 2, spread: 0.05, rate: 9.5 },
+  { streams: 3, spread: 0.11, rate: 10 },
+  { streams: 4, spread: 0.16, rate: 10.5 },
+  { streams: 5, spread: 0.21, rate: 11.5 },
+];
+
+export const COMBO = {
+  window: 3.0,          // seconds a kill chain survives without a kill
+  perKill: 1,           // chain points per kill
+  steps: [0, 4, 9, 15, 22, 30, 40, 52], // chain needed for x1..x8
+  grazePoints: 25,      // near-miss on an enemy bullet
+  grazeRadius: 34,
+};
+
+export const ENEMIES = {
+  chaser:  { hp: 3,  speed: 108, radius: 13, score: 100, damage: 12, color: '#ff4d6d', sides: 3 },
+  dart:    { hp: 2,  speed: 196, radius: 10, score: 150, damage: 10, color: '#ffb84d', sides: 4 },
+  weaver:  { hp: 4,  speed: 128, radius: 12, score: 200, damage: 12, color: '#c44dff', sides: 5 },
+  shooter: { hp: 5,  speed: 82,  radius: 14, score: 300, damage: 12, color: '#4dd2ff', sides: 6 },
+  splitter:{ hp: 6,  speed: 92,  radius: 16, score: 250, damage: 14, color: '#7dff4d', sides: 4 },
+  mini:    { hp: 1,  speed: 168, radius: 8,  score: 60,  damage: 8,  color: '#b6ff7a', sides: 3 },
+  tank:    { hp: 26, speed: 52,  radius: 24, score: 600, damage: 22, color: '#ff784d', sides: 8 },
+  boss:    { hp: 340, speed: 46, radius: 44, score: 5000, damage: 26, color: '#ff2e88', sides: 9 },
+};
+
+// Wave budget: points spent on spawns. Composition unlocks as waves rise.
+export const WAVE = {
+  baseBudget: 10,
+  budgetPerWave: 6,
+  spawnInterval: 0.85,
+  maxAlive: 26,
+  bossEvery: 5,
+  clearBonus: 500,
+  costs: { chaser: 1, dart: 1.4, weaver: 1.8, shooter: 2.4, splitter: 2.2, tank: 5 },
+  unlock: { chaser: 1, dart: 2, weaver: 3, splitter: 4, shooter: 5, tank: 7 },
+};
+
+export const PICKUPS = {
+  dropChance: 0.16,
+  life: 9,
+  radius: 11,
+  magnetRadius: 150,
+  kinds: ['weapon', 'shield', 'bomb', 'heal', 'magnet', 'star'],
+  weights: { weapon: 3, shield: 2, bomb: 2, heal: 2, magnet: 1, star: 3 },
+  starPoints: 250,
+  healAmount: 30,
+  magnetTime: 8,
+};
+
+export const COLORS = {
+  bg: '#070818',
+  grid: 'rgba(90,100,220,0.16)',
+  player: '#5df2ff',
+  playerCore: '#eaffff',
+  bullet: '#aef7ff',
+  enemyBullet: '#ff5d8f',
+  text: '#e8ecff',
+  dim: '#8b93c9',
+  gold: '#ffd94d',
+};
+
+// Wave hue drift for the nebula backdrop (degrees, cycled).
+export const WAVE_HUES = [232, 262, 200, 286, 176, 318, 214, 246];

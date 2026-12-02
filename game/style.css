@@ -1,0 +1,24 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #05060f; }
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+#stage { text-align: center; }
+#game {
+  width: min(96vw, calc(96vh * 1.5));
+  aspect-ratio: 3 / 2;
+  display: block;
+  margin: 0 auto;
+  background: #070818;
+  border: 1px solid #2a2f5e;
+  border-radius: 10px;
+  box-shadow: 0 0 42px rgba(80, 90, 255, .35), 0 0 120px rgba(255, 60, 180, .12);
+  cursor: crosshair;
+}
+#hint { color: #8b93c9; font-size: 13px; letter-spacing: .04em; margin: 10px 0 0; }
